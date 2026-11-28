@@ -17,4 +17,9 @@ scripts:
       ln -s "$dest" runs
     fi
     # Each worktree gets its own .venv. The uv cache makes this fast.
-    uv sync --extra dev --extra viz
+    # Linux hosts (the GPU machine) also get the rl extra (torch).
+    extras="--extra dev --extra viz"
+    if [ "$(uname -s)" = Linux ]; then
+      extras="$extras --extra rl"
+    fi
+    uv sync $extras
