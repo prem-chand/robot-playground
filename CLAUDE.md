@@ -52,6 +52,6 @@ Data flow for one run:
 ## Repo layout notes
 
 - `docs/plan-evidence/` is excluded from ruff. `docs/ROADMAP.rtf` is the original of ROADMAP.md.
-- `.audit/` holds per-PR todo and TSV decision logs. `graft/` is gitignored. `runs/` is gitignored output.
+- `.audit/` holds per-PR todo and TSV decision logs. `graft/` is gitignored. `runs/` is gitignored output. In an Orca worktree, `runs` is a link to `runs/<workspace>/` in the main checkout.
 - `scripts/vendor_menagerie.py` vendors robot models. `examples/` holds small run scripts.
 - Work on branches in place. Orca may make worktrees. Agents must not make their own worktrees. Branches are named `p1-NN` after the plan PRs.

@@ -10,14 +10,11 @@ scripts:
         cp "$ORCA_ROOT_PATH/$f" "$f"
       fi
     done
+    # Write run outputs to the main checkout, so they stay when Orca removes this worktree.
+    if [ ! -e runs ] && [ ! -L runs ]; then
+      dest="$ORCA_ROOT_PATH/runs/${ORCA_WORKSPACE_NAME:-$(basename "$ORCA_WORKTREE_PATH")}"
+      mkdir -p "$dest"
+      ln -s "$dest" runs
+    fi
     # Each worktree gets its own .venv. The uv cache makes this fast.
     uv sync --extra dev --extra viz
-  archive: |
-    set -eu
-    cd "$ORCA_WORKTREE_PATH"
-    # Keep experiment outputs. runs/ is gitignored and goes away with the worktree.
-    if [ -d runs ] && [ -n "$(ls -A runs)" ]; then
-      dest="$ORCA_ROOT_PATH/runs/_archived/${ORCA_WORKSPACE_NAME:-$(basename "$ORCA_WORKTREE_PATH")}"
-      mkdir -p "$dest"
-      cp -R runs/. "$dest/"
-    fi
