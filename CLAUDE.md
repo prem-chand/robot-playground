@@ -47,6 +47,7 @@ Data flow for one run:
 - Actuator kind comes from the MJCF, never from a flag.
 - A model opts into conventions by name: site `ee` publishes `ee_pos` and `ee_jacobian`, keyframe `home` is the reset state.
 - Importing `robot_pg` must not load torch (`tests/test_import_isolation.py`). Keep heavy imports lazy, as `cli.py` does.
+- On Linux with no display, `robot_pg/__init__.py` sets `MUJOCO_GL=egl` before any `import mujoco`. A script that imports `mujoco` before `robot_pg` does not get this default.
 - Per-tick hot paths have a perf budget (about 30 µs). Avoid per-tick copies there, except where the rule above requires one.
 
 ## Repo layout notes
