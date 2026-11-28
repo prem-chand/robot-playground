@@ -1,0 +1,23 @@
+# Orca workspace scripts for robot-playground.
+# Orca sets ORCA_ROOT_PATH (the main checkout) and ORCA_WORKTREE_PATH (this worktree).
+scripts:
+  setup: |
+    set -eu
+    cd "$ORCA_WORKTREE_PATH"
+    # Copy local files that git does not track into the new worktree.
+    for f in .env CLAUDE.md; do
+      if [ -f "$ORCA_ROOT_PATH/$f" ] && [ ! -e "$f" ]; then
+        cp "$ORCA_ROOT_PATH/$f" "$f"
+      fi
+    done
+    # Each worktree gets its own .venv. The uv cache makes this fast.
+    uv sync --extra dev --extra viz
+  archive: |
+    set -eu
+    cd "$ORCA_WORKTREE_PATH"
+    # Keep experiment outputs. runs/ is gitignored and goes away with the worktree.
+    if [ -d runs ] && [ -n "$(ls -A runs)" ]; then
+      dest="$ORCA_ROOT_PATH/runs/_archived/${ORCA_WORKSPACE_NAME:-$(basename "$ORCA_WORKTREE_PATH")}"
+      mkdir -p "$dest"
+      cp -R runs/. "$dest/"
+    fi
