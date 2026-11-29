@@ -6,7 +6,7 @@ What the repo shows:
 
 - **Classical control with checks.** Damped least-squares reach on a Franka Panda and LQR on a cart-pole. Each limit has an independent check.
 - **Learned against classical control.** A PPO policy against an LQR on the same plant, with a replay of the original torch run to 5e-8.
-- **Imitation learning.** ACT against Diffusion Policy on a LIBERO manipulation task, tested on the same 50 start states with 95% intervals.
+- **Imitation learning.** ACT against Diffusion Policy on two LIBERO manipulation tasks, tested on the same 50 start states with 95% intervals.
 - **Reproducible runs.** Each run has a content hash over the MuJoCo version, the compiled model, the controller graph and the seed.
 
 | Panda, damped least-squares reach | Cart-pole, LQR: recovers from a push |
@@ -52,7 +52,7 @@ The prediction and the surprise for each result are in its `NOTES.md`. Several p
 
 | Demo | Question | Result |
 |---|---|---|
-| [ACT against Diffusion Policy](imitation/README.md) | With the same 44 demonstrations and a similar GPU budget, which policy completes LIBERO-Object task 0 more often on the same 50 start states? | Pending |
+| [ACT against Diffusion Policy](imitation/README.md) | With the same demonstrations and a similar GPU budget, which policy completes a LIBERO task more often on the same 50 start states? Two tasks: a short pick and place, and a long task with two objects. | No clear winner on either task (short: 50/50 and 50/50; long: 46/50 and 47/50). ACT is about 75 times cheaper per action on the GPU. |
 
 ## How an experiment works
 
