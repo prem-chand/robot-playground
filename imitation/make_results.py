@@ -172,7 +172,7 @@ def table(rows: list[Row]) -> str:
             per_action = f"{r.call_ms_mean:.1f} ({per_net}), batch {r.batch_size}"
             if r.others_max_mib is not None and r.others_max_mib > SHARED_MIB:
                 per_action += " †"
-        gpu = _fmt(r.gpu_hours, ".1f", "not recorded")
+        gpu = _fmt(r.gpu_hours, ".1f", "not recorded" if r.train_steps is not None else "")
         steps_trained = "" if r.train_steps is None else f"{r.train_steps:,}"
         lines.append(f"| {r.label} | {succ} | {steps} | {per_action} | {gpu} | {steps_trained} | {r.note} |")
     text = head + "\n".join(lines) + "\n"
