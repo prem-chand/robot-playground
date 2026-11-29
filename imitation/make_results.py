@@ -48,7 +48,7 @@ class Row:
     steps_mean: float | None
     steps_sd: float | None
     call_ms_mean: float | None
-    call_ms_p95: float | None
+    net_ms_mean: float | None
     batch_size: str | None
     gpu_hours: float | None
     train_steps: int | None
@@ -71,12 +71,6 @@ def successes_from_eval_info(info: dict) -> list[bool]:
     raise ValueError("eval_info.json has neither per_task nor per_episode")
 
 
-def _percentile(xs: list[float], q: float) -> float:
-    s = sorted(xs)
-    i = min(len(s) - 1, max(0, math.ceil(q * len(s)) - 1))
-    return s[i]
-
-
 def load_row(entry: dict, base: Path) -> Row:
     eval_dir = base / entry["eval_dir"]
     info = json.loads((eval_dir / "eval_info.json").read_text())
@@ -84,7 +78,7 @@ def load_row(entry: dict, base: Path) -> Row:
     n, k = len(flags), sum(flags)
     lo, hi = wilson(k, n)
 
-    steps_mean = steps_sd = call_mean = call_p95 = None
+    steps_mean = steps_sd = call_mean = net_mean = None
     batch = None
     timing_path = eval_dir / "timing.json"
     if timing_path.exists():
@@ -97,10 +91,14 @@ def load_row(entry: dict, base: Path) -> Row:
             steps_mean = sum(steps) / len(steps)
             var = sum((s - steps_mean) ** 2 for s in steps) / max(1, len(steps) - 1)
             steps_sd = math.sqrt(var)
-        calls = timing["call_ms"]
+        # The first call carries the CUDA warm-up, so it is left out.
+        calls = timing["call_ms"][1:]
+        net = timing.get("call_net", [None] * len(timing["call_ms"]))[1:]
         if calls:
             call_mean = sum(calls) / len(calls)
-            call_p95 = _percentile(calls, 0.95)
+        net_calls = [ms for ms, flag in zip(calls, net, strict=True) if flag]
+        if net_calls:
+            net_mean = sum(net_calls) / len(net_calls)
         batch = ",".join(str(b) for b in timing["batch_size"])
 
     gpu_hours = entry.get("gpu_hours")
@@ -118,7 +116,7 @@ def load_row(entry: dict, base: Path) -> Row:
         steps_mean=steps_mean,
         steps_sd=steps_sd,
         call_ms_mean=call_mean,
-        call_ms_p95=call_p95,
+        net_ms_mean=net_mean,
         batch_size=batch,
         gpu_hours=gpu_hours,
         train_steps=entry.get("train_steps"),
@@ -149,7 +147,7 @@ def _fmt(x: float | None, spec: str, dash: str = "not logged") -> str:
 def table(rows: list[Row]) -> str:
     head = (
         "| Policy | Success (95% interval) | Steps to finish, successes (mean ± sd) "
-        "| Time per action, ms (p95) | Train GPU hours | Train steps | Note |\n"
+        "| Time per action, ms (per network call) | Train GPU hours | Train steps | Note |\n"
         "|---|---|---|---|---|---|---|\n"
     )
     lines = []
@@ -162,7 +160,8 @@ def table(rows: list[Row]) -> str:
         if r.call_ms_mean is None:
             per_action = "not logged"
         else:
-            per_action = f"{r.call_ms_mean:.1f} ({r.call_ms_p95:.1f}), batch {r.batch_size}"
+            per_net = _fmt(r.net_ms_mean, ".1f")
+            per_action = f"{r.call_ms_mean:.1f} ({per_net}), batch {r.batch_size}"
         gpu = _fmt(r.gpu_hours, ".1f", "not recorded")
         steps_trained = "" if r.train_steps is None else f"{r.train_steps:,}"
         lines.append(f"| {r.label} | {succ} | {steps} | {per_action} | {gpu} | {steps_trained} | {r.note} |")

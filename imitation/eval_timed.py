@@ -8,11 +8,18 @@ timing.json next to eval_info.json.
 timing.json holds:
   episodes: one row per episode in eval order: success, steps (first done step + 1)
   call_ms: wall time of each select_action call, for the whole batch of envs
+  call_net: per call, true if the call ran the network, false if it served an
+            action from the queue of the current chunk, null if unknown
   batch_size: the number of envs that one call serves
 
 A chunking policy (ACT, Diffusion Policy) runs its network on one call in
 n_action_steps and serves the other calls from a queue. The mean of call_ms is
-therefore the time per action, and the high percentiles are the time per chunk.
+the time per action. The mean over the calls with call_net true is the time per
+network call.
+
+first_obs.npz holds the observation of env 0 at the first step, after the env
+processor (for LIBERO: the image flip) and before normalization. Compare it with
+the dataset frames to check image orientation, camera keys and state layout.
 
 Usage (the same flags as lerobot-eval, --output_dir is required):
     python imitation/eval_timed.py --policy.path=... --env.type=libero ... --output_dir=DIR
@@ -36,6 +43,41 @@ def _arg(name: str) -> str | None:
     return None
 
 
+def _runs_network(policy: Any) -> bool | None:
+    """True if the next select_action call runs the network (ACT and Diffusion Policy)."""
+    if getattr(policy.config, "temporal_ensemble_coeff", None) is not None:
+        return True
+    queue = getattr(policy, "_action_queue", None)
+    if queue is None:
+        queue = (getattr(policy, "_queues", None) or {}).get("action")
+    return None if queue is None else len(queue) == 0
+
+
+class _FirstObs:
+    """Wraps the env processor and saves the first output of env 0."""
+
+    def __init__(self, inner: Any, path: Path) -> None:
+        self._inner = inner
+        self._path = path
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._inner, name)
+
+    def __call__(self, observation: Any) -> Any:
+        result = self._inner(observation)
+        if not self._path.exists():
+            import numpy as np
+
+            arrays = {
+                k: v[0].detach().float().cpu().numpy()
+                for k, v in result.items()
+                if k.startswith("observation") and hasattr(v, "detach")
+            }
+            self._path.parent.mkdir(parents=True, exist_ok=True)
+            np.savez_compressed(self._path, **arrays)  # type: ignore[arg-type]
+        return result
+
+
 def main() -> None:
     out = _arg("output_dir")
     if out is None:
@@ -46,6 +88,7 @@ def main() -> None:
 
     episodes: list[dict[str, Any]] = []
     call_ms: list[float] = []
+    call_net: list[bool | None] = []
     batch_sizes: set[int] = set()
     orig_rollout = le.rollout
     sync = torch.cuda.synchronize if torch.cuda.is_available() else (lambda: None)
@@ -55,8 +98,13 @@ def main() -> None:
         policy = kwargs["policy"] if "policy" in kwargs else args[1]
         batch_sizes.add(int(env.num_envs))
         orig_select = policy.select_action
+        if "env_preprocessor" in kwargs:
+            kwargs["env_preprocessor"] = _FirstObs(kwargs["env_preprocessor"], Path(out) / "first_obs.npz")
+        else:
+            args = (*args[:2], _FirstObs(args[2], Path(out) / "first_obs.npz"), *args[3:])
 
         def timed(*a: Any, **k: Any) -> Any:
+            call_net.append(_runs_network(policy))
             sync()
             t0 = time.perf_counter()
             result = orig_select(*a, **k)
@@ -86,6 +134,7 @@ def main() -> None:
         "batch_size": sorted(batch_sizes),
         "episodes": episodes,
         "call_ms": call_ms,
+        "call_net": call_net,
     }
     path = Path(out) / "timing.json"
     path.write_text(json.dumps(timing) + "\n")

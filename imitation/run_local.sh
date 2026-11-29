@@ -10,7 +10,7 @@
 #   check        Python, lerobot and torch versions, GPU compute capability
 #   gate         only the GPU-free check (nvidia-smi, and GPU_FREE_CMD if set)
 #   episodes     find the episode ids of libero_object task 0 (writes $OUT/obj0_episodes.json)
-#   smoke        200-step ACT training, then a 1-episode eval of that checkpoint
+#   smoke        200-step ACT training, a short 1-episode eval, and the image/state check (check_obs.py)
 #   train-act    ACT training ($ACT_STEPS steps)
 #   train-dp     Diffusion Policy training ($DP_STEPS steps)
 #   resume-act   continue ACT training from checkpoints/last
@@ -24,7 +24,8 @@
 #
 # Each GPU step first checks that the GPU is free (see gpu_gate). Set FORCE_GPU=1 to skip it.
 # If the machine has a job queue, put a check in GPU_FREE_CMD: a shell command that exits 0
-# only when the queue leaves the GPU free. imitation/local.env (gitignored) can set it.
+# only when the queue leaves the GPU free. GPU_NOT_BEFORE (a `date -d` string) blocks GPU
+# steps before a time. imitation/local.env (gitignored) can set both.
 set -euo pipefail
 
 REPO=$(cd "$(dirname "$0")/.." && pwd)
@@ -56,23 +57,37 @@ cd "$REPO"
 
 say() { printf '[%s] %s\n' "$(TZ=Asia/Kolkata date '+%F %H:%M:%S IST')" "$*"; }
 
-gpu_gate() {
-  [ "${FORCE_GPU:-0}" = 1 ] && { say "FORCE_GPU=1: GPU check skipped"; return 0; }
+gpu_busy() {  # prints the reason and returns 0 if the GPU is busy
   local used util
   used=$(nvidia-smi --query-compute-apps=used_memory --format=csv,noheader,nounits | awk '{s+=$1} END {print s+0}')
   util=$(nvidia-smi --query-gpu=utilization.gpu --format=csv,noheader,nounits | head -1 | tr -d ' ')
   say "GPU: ${used} MiB used by other processes, ${util}% utilization"
   if [ "$used" -gt "$GPU_MAX_USED_MB" ] || [ "$util" -gt "$GPU_MAX_UTIL" ]; then
-    say "GPU busy (limit ${GPU_MAX_USED_MB} MiB, ${GPU_MAX_UTIL}%). Not starting."
+    say "GPU busy (limit ${GPU_MAX_USED_MB} MiB, ${GPU_MAX_UTIL}%)."
+    return 0
+  fi
+  if [ -n "${GPU_FREE_CMD:-}" ] && ! bash -c "$GPU_FREE_CMD"; then
+    say "GPU_FREE_CMD says another job holds or waits for the GPU."
+    return 0
+  fi
+  return 1
+}
+
+gpu_gate() {  # exit 3 unless the GPU stays free; retry for GATE_WAIT_MIN minutes first
+  [ "${FORCE_GPU:-0}" = 1 ] && { say "FORCE_GPU=1: GPU check skipped"; return 0; }
+  if [ -n "${GPU_NOT_BEFORE:-}" ] && [ "$(date +%s)" -lt "$(date -d "$GPU_NOT_BEFORE" +%s)" ]; then
+    say "No GPU run before $GPU_NOT_BEFORE. Not starting."
     exit 3
   fi
-  if [ -n "${GPU_FREE_CMD:-}" ]; then
-    if ! bash -c "$GPU_FREE_CMD"; then
-      say "GPU_FREE_CMD says another job holds or waits for the GPU. Not starting."
+  local deadline=$(( $(date +%s) + 60 * ${GATE_WAIT_MIN:-5} ))
+  while gpu_busy; do
+    if [ "$(date +%s)" -ge "$deadline" ]; then
+      say "GPU still busy. Not starting."
       exit 3
     fi
-    say "GPU_FREE_CMD: free"
-  fi
+    sleep 60
+  done
+  say "GPU free"
 }
 
 episodes_arg() {
@@ -170,6 +185,7 @@ step_smoke() {
   SAVE_FREQ=200 train smoke_act 200 "${ACT_FLAGS[@]}"
   say "Smoke train took $(( $(date +%s) - t0 )) s"
   EVAL_EPISODES=1 EVAL_BATCH=1 evaluate smoke_act smoke_act --eval.max_episode_steps=50
+  "$VENV/bin/python" imitation/check_obs.py "$OUT/eval/smoke_act/first_obs.npz" --episodes "$OUT/obj0_episodes.json"
   say "Smoke test done"
 }
 

@@ -24,7 +24,13 @@ def _eval_dir(root: Path, name: str, flags: list[bool], steps: list[int] | None 
     (d / "eval_info.json").write_text(json.dumps(info))
     if steps is not None:
         eps = [{"success": f, "steps": s} for f, s in zip(flags, steps, strict=True)]
-        (d / "timing.json").write_text(json.dumps({"batch_size": [10], "episodes": eps, "call_ms": [1.0, 3.0]}))
+        timing = {
+            "batch_size": [10],
+            "episodes": eps,
+            "call_ms": [50.0, 9.0, 1.0, 2.0, 8.0],
+            "call_net": [True, True, False, False, True],
+        }
+        (d / "timing.json").write_text(json.dumps(timing))
     return name
 
 
@@ -53,8 +59,11 @@ def test_steps_use_successes_only(tmp_path: Path):
     name = _eval_dir(tmp_path, "a", [True, False, True], steps=[100, 280, 120])
     row = mr.load_row({"label": "ACT", "eval_dir": name}, tmp_path)
     assert row.steps_mean == 110
-    assert row.call_ms_mean == 2.0
-    assert "110 ± 14" in mr.table([row])
+    assert row.call_ms_mean == 5.0
+    assert row.net_ms_mean == 8.5
+    line = mr.table([row]).splitlines()[-1]
+    assert "110 ± 14" in line
+    assert "5.0 (8.5), batch 10" in line
 
 
 def test_missing_timing_says_not_logged(tmp_path: Path):

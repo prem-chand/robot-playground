@@ -17,7 +17,7 @@ How to read the table:
 - **Success** is the number of the 50 episodes that complete the task, with a 95% Wilson interval.
 - If the two 95% intervals overlap, the result is **no clear winner**. Fifty episodes cannot separate two policies that are close. The verdict line comes from the script, not from a person.
 - **Steps to finish** counts only the successful episodes. The control rate is 20 Hz, so 100 steps is 5 s.
-- **Time per action** is the wall-clock time of one `select_action` call on the GPU, for a batch of 10 parallel environments. Most calls return an action from the queue of the current chunk. A few calls run the network. The mean shows the average cost. The p95 shows the cost of a call that runs the network.
+- **Time per action** is the mean wall-clock time of one `select_action` call on the GPU, for a batch of 10 parallel environments. Most calls return an action from the queue of the current chunk. A few calls run the network. The value in brackets is the mean time of the calls that run the network. The first call of an eval includes the CUDA warm-up, so the script leaves it out.
 - **GPU hours** is the wall-clock time of training on one RTX 5090.
 
 ## How to reproduce
