@@ -23,6 +23,9 @@ first_obs.npz holds the observation of env 0 at the first step, after the env
 processor (for LIBERO: the image flip) and before normalization. Compare it with
 the dataset frames to check image orientation, camera keys and state layout.
 
+--settle_steps=N (this script only) sets the no-op steps that the LIBERO env runs
+after each reset (LeRobot 0.7.0: 10). On some scenes objects still fall after 10.
+
 Usage (the same flags as lerobot-eval, --output_dir is required):
     python imitation/eval_timed.py --policy.path=... --env.type=libero ... --output_dir=DIR
 """
@@ -147,6 +150,15 @@ def main() -> None:
     out = _arg("output_dir")
     if out is None:
         sys.exit("eval_timed.py needs --output_dir.")
+    settle = _arg("settle_steps")
+    sys.argv = [a for a in sys.argv if not a.startswith("--settle_steps")]
+    if settle is not None:
+        import lerobot.envs.configs as envcfg  # type: ignore[import-not-found]
+
+        LiberoEnvConfig = envcfg.LiberoEnvConfig
+        base = LiberoEnvConfig.gym_kwargs.fget  # type: ignore[attr-defined]
+        LiberoEnvConfig.gym_kwargs = property(lambda self: {**base(self), "num_steps_wait": int(settle)})  # type: ignore[method-assign]
+        print(f"LIBERO env: {settle} no-op steps after each reset")
 
     import torch
     from lerobot.scripts import lerobot_eval as le  # type: ignore[import-not-found]
@@ -206,6 +218,7 @@ def main() -> None:
         "call_ms": call_ms,
         "call_net": call_net,
         "gpu_others": sampler.summary(),
+        "settle_steps": int(settle) if settle is not None else None,
     }
     path = Path(out) / "timing.json"
     path.write_text(json.dumps(timing) + "\n")

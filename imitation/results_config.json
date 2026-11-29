@@ -19,7 +19,9 @@
       "compare": ["ACT", "Diffusion Policy"],
       "runs": [
         {"label": "ACT", "eval_dir": "runs/imitation/eval/act_long0", "train_dir": "runs/imitation/train/act_long0", "train_steps": 260000},
-        {"label": "Diffusion Policy", "eval_dir": "runs/imitation/eval/dp_long0", "train_dir": "runs/imitation/train/dp_long0", "train_steps": 150000}
+        {"label": "ACT, 20 settle steps", "eval_dir": "runs/imitation/eval/act_long0_settle20", "note": "eval only, ACT checkpoint, env waits 20 steps after reset"},
+        {"label": "Diffusion Policy", "eval_dir": "runs/imitation/eval/dp_long0", "train_dir": "runs/imitation/train/dp_long0", "train_steps": 150000},
+        {"label": "DP, 20 settle steps", "eval_dir": "runs/imitation/eval/dp_long0_settle20", "note": "eval only, DP checkpoint, env waits 20 steps after reset"}
       ]
     }
   ]

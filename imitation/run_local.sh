@@ -20,6 +20,9 @@
 #   eval-dp
 #   eval-act-te  ACT with temporal ensembling (n_action_steps=1, coeff 0.01), eval only
 #   eval-dp-k10  DP with 10 denoising steps, eval only
+#   eval-act-settle, eval-dp-settle
+#                the env waits SETTLE_STEPS (20) no-op steps after reset, not 10, eval only.
+#                In libero_10 task 0 some objects still fall after 10.
 #   prune-act    drop the optimizer state of old ACT checkpoints (resume needs only the latest)
 #   prune-dp
 #   results      results table and bar chart (imitation/results/)
@@ -58,6 +61,7 @@ esac
 TAG=$TASK
 export TASK
 EVAL_BATCH=${EVAL_BATCH:-10}
+SETTLE_STEPS=${SETTLE_STEPS:-20}
 GPU_MAX_USED_MB=${GPU_MAX_USED_MB:-4096}
 GPU_MAX_UTIL=${GPU_MAX_UTIL:-30}
 GPU_SHARE_MAX_MB=${GPU_SHARE_MAX_MB:-12288}
@@ -230,7 +234,7 @@ prune() {  # prune NAME: drop the optimizer state of the checkpoints before the 
 }
 
 case ${1:-} in
-  "" | -h | --help) sed -n '2,27p' "$0"; exit 0 ;;
+  "" | -h | --help) awk 'NR > 1 && /^set -euo/ { exit } NR > 1' "$0"; exit 0 ;;
   bg)
     shift
     steps="$*"
@@ -259,6 +263,8 @@ for s in "$@"; do
     eval-dp) evaluate "dp_$TAG" "dp_$TAG" ;;
     eval-act-te) evaluate "act_$TAG" "act_${TAG}_te" --policy.n_action_steps=1 --policy.temporal_ensemble_coeff=0.01 ;;
     eval-dp-k10) evaluate "dp_$TAG" "dp_${TAG}_k10" --policy.num_inference_steps=10 ;;
+    eval-act-settle) evaluate "act_$TAG" "act_${TAG}_settle$SETTLE_STEPS" --settle_steps="$SETTLE_STEPS" ;;
+    eval-dp-settle) evaluate "dp_$TAG" "dp_${TAG}_settle$SETTLE_STEPS" --settle_steps="$SETTLE_STEPS" ;;
     prune-act) prune "act_$TAG" ;;
     prune-dp) prune "dp_$TAG" ;;
     results) "$VENV/bin/python" imitation/make_results.py --base "$REPO" ;;
