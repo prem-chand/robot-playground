@@ -76,5 +76,6 @@ Read the results with these limits:
 - **Diffusion Policy settings differ from the LeRobot defaults.** The 0.7.0 defaults (horizon 64, 32 action steps, no crop) suit PushT. This demo uses horizon 16 and 8 action steps, as in the Diffusion Policy paper for image tasks, and a 224×224 random crop of the 256×256 image.
 - **ACT chunk of 20 steps.** The dataset metadata says 10 fps. But each frame is one 20 Hz control step of the simulator, so a chunk of 20 actions is 1 s of motion.
 - **Image size.** The LIBERO env in LeRobot renders 360×360 by default. The dataset images are 256×256. The checkpoint check compares only the channel count, so a wrong size passes silently. The evals set 256×256 explicitly.
+- **Rendering differs from the dataset.** The camera views, the image orientation and the state layout of the eval env match the dataset (`imitation/check_obs.py` checks them). But the env renders a darker floor texture than the dataset frames. Both policies see the same shift.
 - **Same compute, not the same steps.** Both policies get a similar GPU-hour budget. Diffusion Policy is larger and slower per step, so it trains for fewer steps.
 - **Time per action depends on the GPU and the batch.** The values are for an RTX 5090 with 10 parallel environments.

@@ -20,6 +20,8 @@
 #   eval-dp
 #   eval-act-te  ACT with temporal ensembling (n_action_steps=1, coeff 0.01), eval only
 #   eval-dp-k10  DP with 10 denoising steps, eval only
+#   prune-act    drop the optimizer state of old ACT checkpoints (resume needs only the latest)
+#   prune-dp
 #   results      results table and bar chart (imitation/results/)
 #   all          train-act train-dp eval-act eval-dp eval-act-te eval-dp-k10 results
 #
@@ -195,8 +197,19 @@ step_smoke_dp() {  # 300 DP steps: the steady step time sets DP_STEPS (its LR sc
   SAVE_FREQ=300 train smoke_dp 300 "${DP_FLAGS[@]}"
 }
 
+prune() {  # prune NAME: drop the optimizer state of the checkpoints before the latest (weights stay)
+  local dir=$OUT/train/$1/checkpoints keep d
+  [ -L "$dir/last" ] || return 0
+  keep=$(basename "$(readlink "$dir/last")")
+  for d in "$dir"/[0-9]*; do
+    # Only older checkpoints: a newer one may still be in writing.
+    [ "$((10#$(basename "$d")))" -lt "$((10#$keep))" ] && rm -rf "$d/training_state"
+  done
+  say "Pruned the optimizer state of $1 except $keep. $(du -sh "$dir" | cut -f1) left."
+}
+
 case ${1:-} in
-  "" | -h | --help) sed -n '2,25p' "$0"; exit 0 ;;
+  "" | -h | --help) sed -n '2,27p' "$0"; exit 0 ;;
   bg)
     shift
     steps="$*"
@@ -225,6 +238,8 @@ for s in "$@"; do
     eval-dp) evaluate dp_obj0 dp_obj0 ;;
     eval-act-te) evaluate act_obj0 act_obj0_te --policy.n_action_steps=1 --policy.temporal_ensemble_coeff=0.01 ;;
     eval-dp-k10) evaluate dp_obj0 dp_obj0_k10 --policy.num_inference_steps=10 ;;
+    prune-act) prune act_obj0 ;;
+    prune-dp) prune dp_obj0 ;;
     results) "$VENV/bin/python" imitation/make_results.py --base "$REPO" ;;
     all) bash "$0" train-act train-dp eval-act eval-dp eval-act-te eval-dp-k10 results ;;
     *) echo "Unknown step: $s" >&2; exit 2 ;;
