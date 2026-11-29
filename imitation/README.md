@@ -45,7 +45,7 @@ The question: with the same data, the same compute budget and the same test, whi
 What the runs show:
 
 - **Success: no clear winner on either task.** Both policies complete LIBERO-Object task 0 in all 50 episodes. On the long LIBERO-10 task 0, ACT completes 46 and Diffusion Policy 47. Every failure on the long task runs to the 520-step limit.
-- **Cost per action: ACT is much cheaper.** For a batch of 10 environments, ACT takes 0.7 ms per action (6 ms per network call). Diffusion Policy takes 54 ms per action (430 ms per network call), about 75 times more. With 10 denoising steps in place of 100, Diffusion Policy takes 5.7 ms per action, with no loss of success on LIBERO-Object task 0.
+- **Cost per action: ACT is much cheaper.** For a batch of 10 environments, ACT takes 0.7 ms per action (6 ms per network call). Diffusion Policy with its 100 denoising steps takes 54 ms per action (430 ms per network call), about 75 times more. With 10 denoising steps, Diffusion Policy takes 5.7 ms per action, about 8 times more than ACT, with no loss of success on LIBERO-Object task 0.
 - **Falling objects at the start.** With 20 settle steps, ACT completes 49 and Diffusion Policy 48 of the 50 long-task episodes. These intervals overlap with the stock rows, so 50 episodes cannot show that the falling objects cause failures.
 - **Same budget.** Each training run took 3.1 to 3.2 GPU hours on one RTX 5090. Every eval ran with only the desktop apps on the GPU (about 1 GiB), so no row needs a †.
 
@@ -76,7 +76,7 @@ TASK=long0 imitation/run_local.sh bg episodes smoke train-act eval-act train-dp 
 
 `TASK` selects the task: `obj0` (LIBERO-Object task 0, the default) or `long0` (LIBERO-10 task 0).
 
-`bg` runs the steps with `nohup` and writes the log to `imitation/logs/`. Outputs go to `runs/imitation/` (gitignored). Each GPU step first checks that no other process uses the GPU. `imitation/run_local.sh --help` lists all steps, and `resume-act` and `resume-dp` continue a stopped run from its last checkpoint. Checkpoints are saved every 5000 steps.
+`bg` runs the steps with `nohup` and writes the log to `imitation/logs/`. Outputs go to `runs/imitation/` (gitignored). Each GPU step first checks that the GPU is free. The limits are in `run_local.sh --help`. `imitation/run_local.sh --help` lists all steps, and `resume-act` and `resume-dp` continue a stopped run from its last checkpoint. Checkpoints are saved every 5000 steps.
 
 ### On Kaggle
 
@@ -111,7 +111,7 @@ Eval-only variants use the same checkpoints. On LIBERO-Object task 0:
 
 On LIBERO-10 task 0:
 
-- **20 settle steps.** After a reset, the LeRobot LIBERO env runs 10 no-op steps before the first observation. In LIBERO-10 task 0, three distractor objects (ketchup, milk, orange juice) are still in the air at that point. They land about 5 steps later. The demonstrations start with the objects at rest. `eval_timed.py --settle_steps=20` makes the env wait 20 steps, so the objects are at rest at the first observation. These rows show whether the falling objects change the result. The main rows use the stock env.
+- **20 settle steps.** After a reset, the LeRobot LIBERO env runs 10 no-op steps before the first observation. In LIBERO-10 task 0, three distractor objects (ketchup, milk, orange juice) are still in the air at that point. They land about 5 steps later. Some demonstrations also show objects that move in the first frames (for example, the orange juice tips over in episode 13). So it is not clear which start is closer to the data. `eval_timed.py --settle_steps=20` makes the env wait 20 steps, so the objects are at rest at the first observation. These rows show whether the falling objects change the result. The main rows use the stock env.
 
 ## Limits
 

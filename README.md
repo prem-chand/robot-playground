@@ -52,7 +52,7 @@ The prediction and the surprise for each result are in its `NOTES.md`. Several p
 
 | Demo | Question | Result |
 |---|---|---|
-| [ACT against Diffusion Policy](imitation/README.md) | With the same demonstrations and a similar GPU budget, which policy completes a LIBERO task more often on the same 50 start states? Two tasks: a short pick and place, and a long task with two objects. | No clear winner on either task (short: 50/50 and 50/50; long: 46/50 and 47/50). ACT is about 75 times cheaper per action on the GPU. |
+| [ACT against Diffusion Policy](imitation/README.md) | With the same demonstrations and a similar GPU budget, which policy completes a LIBERO task more often on the same 50 start states? Two tasks: a short pick and place, and a long task with two objects. | No clear winner on either task (short: 50/50 and 50/50; long: 46/50 and 47/50). Per action on the GPU, ACT is about 75 times cheaper than Diffusion Policy at 100 denoising steps, and about 8 times cheaper at 10. |
 
 ## How an experiment works
 
