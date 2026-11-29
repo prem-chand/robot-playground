@@ -28,7 +28,10 @@
 # Each GPU step first checks that the GPU is free (see gpu_gate). Set FORCE_GPU=1 to skip it.
 # If the machine has a job queue, put a check in GPU_FREE_CMD: a shell command that exits 0
 # only when the queue leaves the GPU free. GPU_NOT_BEFORE (a `date -d` string) blocks GPU
-# steps before a time. imitation/local.env (gitignored) can set both.
+# steps before a time. GPU_SHARE=1 lets steps run beside light jobs: it raises the memory
+# limit to GPU_SHARE_MAX_MB, drops the utilization limit, and uses GPU_SHARE_CMD for the
+# queue. eval_timed.py records other-process GPU use, so shared timing shows in the results.
+# imitation/local.env (gitignored) can set all of these.
 set -euo pipefail
 
 REPO=${RUN_LOCAL_REPO:-$(cd "$(dirname "$0")/.." && pwd)}
@@ -45,6 +48,7 @@ EVAL_EPISODES=${EVAL_EPISODES:-50}
 EVAL_BATCH=${EVAL_BATCH:-10}
 GPU_MAX_USED_MB=${GPU_MAX_USED_MB:-4096}
 GPU_MAX_UTIL=${GPU_MAX_UTIL:-30}
+GPU_SHARE_MAX_MB=${GPU_SHARE_MAX_MB:-12288}
 
 [ -f "$REPO/imitation/local.env" ] && . "$REPO/imitation/local.env"
 
@@ -61,16 +65,21 @@ cd "$REPO"
 say() { printf '[%s] %s\n' "$(TZ=Asia/Kolkata date '+%F %H:%M:%S IST')" "$*"; }
 
 gpu_busy() {  # prints the reason and returns 0 if the GPU is busy
-  local used util
+  local used util max_mb=$GPU_MAX_USED_MB check=${GPU_FREE_CMD:-}
   used=$(nvidia-smi --query-compute-apps=used_memory --format=csv,noheader,nounits | awk '{s+=$1} END {print s+0}')
   util=$(nvidia-smi --query-gpu=utilization.gpu --format=csv,noheader,nounits | head -1 | tr -d ' ')
   say "GPU: ${used} MiB used by other processes, ${util}% utilization"
-  if [ "$used" -gt "$GPU_MAX_USED_MB" ] || [ "$util" -gt "$GPU_MAX_UTIL" ]; then
-    say "GPU busy (limit ${GPU_MAX_USED_MB} MiB, ${GPU_MAX_UTIL}%)."
+  if [ "${GPU_SHARE:-0}" = 1 ]; then
+    # Light jobs may share the GPU. A large job (or a queued one) still blocks.
+    max_mb=$GPU_SHARE_MAX_MB util=0 check=${GPU_SHARE_CMD:-}
+    say "GPU_SHARE=1: light jobs may share (limit ${max_mb} MiB, no utilization limit)"
+  fi
+  if [ "$used" -gt "$max_mb" ] || [ "$util" -gt "$GPU_MAX_UTIL" ]; then
+    say "GPU busy (limit ${max_mb} MiB, ${GPU_MAX_UTIL}%)."
     return 0
   fi
-  if [ -n "${GPU_FREE_CMD:-}" ] && ! bash -c "$GPU_FREE_CMD"; then
-    say "GPU_FREE_CMD says another job holds or waits for the GPU."
+  if [ -n "$check" ] && ! bash -c "$check"; then
+    say "The queue check says another job holds or waits for the GPU."
     return 0
   fi
   return 1

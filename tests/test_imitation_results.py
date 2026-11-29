@@ -14,7 +14,9 @@ sys.modules["make_results"] = mr
 _spec.loader.exec_module(mr)
 
 
-def _eval_dir(root: Path, name: str, flags: list[bool], steps: list[int] | None = None) -> str:
+def _eval_dir(
+    root: Path, name: str, flags: list[bool], steps: list[int] | None = None, others_mib: int | None = None
+) -> str:
     d = root / name
     d.mkdir(parents=True)
     info = {
@@ -29,6 +31,7 @@ def _eval_dir(root: Path, name: str, flags: list[bool], steps: list[int] | None 
             "episodes": eps,
             "call_ms": [50.0, 9.0, 1.0, 2.0, 8.0],
             "call_net": [True, True, False, False, True],
+            "gpu_others": {"max_mib": others_mib},
         }
         (d / "timing.json").write_text(json.dumps(timing))
     return name
@@ -70,3 +73,12 @@ def test_missing_timing_says_not_logged(tmp_path: Path):
     row = mr.load_row({"label": "DP", "eval_dir": _eval_dir(tmp_path, "b", [False, True])}, tmp_path)
     line = mr.table([row]).splitlines()[-1]
     assert line.count("not logged") == 2
+
+
+def test_shared_gpu_marks_the_timing(tmp_path: Path):
+    quiet = mr.load_row({"label": "ACT", "eval_dir": _eval_dir(tmp_path, "a", [True], [100], others_mib=1035)}, tmp_path)
+    busy = mr.load_row({"label": "DP", "eval_dir": _eval_dir(tmp_path, "b", [True], [100], others_mib=6144)}, tmp_path)
+    text = mr.table([quiet, busy])
+    assert "†" not in text.splitlines()[2]
+    assert text.splitlines()[3].count("†") == 1
+    assert "DP (6.0 GiB)" in text

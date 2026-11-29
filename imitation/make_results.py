@@ -25,6 +25,8 @@ from dataclasses import dataclass
 from pathlib import Path
 
 Z95 = 1.959963984540054
+# Desktop apps hold about 1 GiB on the test machine. More than this means another job shared the GPU.
+SHARED_MIB = 2048
 
 
 def wilson(k: int, n: int, z: float = Z95) -> tuple[float, float]:
@@ -49,6 +51,7 @@ class Row:
     steps_sd: float | None
     call_ms_mean: float | None
     net_ms_mean: float | None
+    others_max_mib: int | None
     batch_size: str | None
     gpu_hours: float | None
     train_steps: int | None
@@ -80,6 +83,7 @@ def load_row(entry: dict, base: Path) -> Row:
 
     steps_mean = steps_sd = call_mean = net_mean = None
     batch = None
+    others = None
     timing_path = eval_dir / "timing.json"
     if timing_path.exists():
         timing = json.loads(timing_path.read_text())
@@ -100,6 +104,7 @@ def load_row(entry: dict, base: Path) -> Row:
         if net_calls:
             net_mean = sum(net_calls) / len(net_calls)
         batch = ",".join(str(b) for b in timing["batch_size"])
+        others = (timing.get("gpu_others") or {}).get("max_mib")
 
     gpu_hours = entry.get("gpu_hours")
     if gpu_hours is None and entry.get("train_dir"):
@@ -117,6 +122,7 @@ def load_row(entry: dict, base: Path) -> Row:
         steps_sd=steps_sd,
         call_ms_mean=call_mean,
         net_ms_mean=net_mean,
+        others_max_mib=others,
         batch_size=batch,
         gpu_hours=gpu_hours,
         train_steps=entry.get("train_steps"),
@@ -162,10 +168,17 @@ def table(rows: list[Row]) -> str:
         else:
             per_net = _fmt(r.net_ms_mean, ".1f")
             per_action = f"{r.call_ms_mean:.1f} ({per_net}), batch {r.batch_size}"
+            if r.others_max_mib is not None and r.others_max_mib > SHARED_MIB:
+                per_action += " †"
         gpu = _fmt(r.gpu_hours, ".1f", "not recorded")
         steps_trained = "" if r.train_steps is None else f"{r.train_steps:,}"
         lines.append(f"| {r.label} | {succ} | {steps} | {per_action} | {gpu} | {steps_trained} | {r.note} |")
-    return head + "\n".join(lines) + "\n"
+    text = head + "\n".join(lines) + "\n"
+    shared = [r for r in rows if r.others_max_mib is not None and r.others_max_mib > SHARED_MIB]
+    if shared:
+        names = ", ".join(f"{r.label} ({r.others_max_mib / 1024:.1f} GiB)" for r in shared)
+        text += f"\n† Other jobs used GPU memory during these evals: {names}. Their timing is not from an idle GPU.\n"
+    return text
 
 
 def chart(rows: list[Row], path: Path) -> None:

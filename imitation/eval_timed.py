@@ -11,6 +11,8 @@ timing.json holds:
   call_net: per call, true if the call ran the network, false if it served an
             action from the queue of the current chunk, null if unknown
   batch_size: the number of envs that one call serves
+  gpu_others: GPU use by processes outside this eval, sampled every 2 s
+              (max and mean MiB, max per process). A shared GPU slows the calls.
 
 A chunking policy (ACT, Diffusion Policy) runs its network on one call in
 n_action_steps and serves the other calls from a queue. The mean of call_ms is
@@ -28,7 +30,10 @@ Usage (the same flags as lerobot-eval, --output_dir is required):
 from __future__ import annotations
 
 import json
+import os
+import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
 from typing import Any
@@ -51,6 +56,66 @@ def _runs_network(policy: Any) -> bool | None:
     if queue is None:
         queue = (getattr(policy, "_queues", None) or {}).get("action")
     return None if queue is None else len(queue) == 0
+
+
+def _own_pids() -> set[int]:
+    """This process and all its descendants, from /proc."""
+    parent: dict[int, int] = {}
+    for d in os.listdir("/proc"):
+        if d.isdigit():
+            try:
+                with open(f"/proc/{d}/stat") as f:
+                    parent[int(d)] = int(f.read().rsplit(")", 1)[1].split()[1])
+            except (OSError, IndexError, ValueError):
+                pass
+    own = {os.getpid()}
+    grew = True
+    while grew:
+        new = {p for p, pp in parent.items() if pp in own} - own
+        own |= new
+        grew = bool(new)
+    return own
+
+
+class _GpuSampler(threading.Thread):
+    """Samples the GPU memory of processes outside this eval."""
+
+    def __init__(self, period_s: float = 2.0) -> None:
+        super().__init__(daemon=True)
+        self.period_s = period_s
+        self.totals: list[int] = []
+        self.per_process: dict[str, int] = {}
+        self.stop = threading.Event()
+
+    def run(self) -> None:
+        while not self.stop.wait(self.period_s):
+            try:
+                out = subprocess.run(
+                    ["nvidia-smi", "--query-compute-apps=pid,process_name,used_memory", "--format=csv,noheader,nounits"],
+                    capture_output=True, text=True, timeout=10, check=True,
+                ).stdout
+            except (OSError, subprocess.SubprocessError):
+                continue
+            own = _own_pids()
+            total = 0
+            for line in out.strip().splitlines():
+                parts = [x.strip() for x in line.split(",")]
+                pid, name, mib = parts[0], ",".join(parts[1:-1]), parts[-1]
+                if not pid.isdigit() or int(pid) in own or not mib.isdigit():
+                    continue
+                total += int(mib)
+                key = f"{os.path.basename(name)} ({pid})"
+                self.per_process[key] = max(self.per_process.get(key, 0), int(mib))
+            self.totals.append(total)
+
+    def summary(self) -> dict[str, Any]:
+        t = self.totals
+        return {
+            "samples": len(t),
+            "max_mib": max(t) if t else None,
+            "mean_mib": sum(t) / len(t) if t else None,
+            "per_process_max_mib": self.per_process,
+        }
 
 
 class _FirstObs:
@@ -125,7 +190,12 @@ def main() -> None:
         return data
 
     le.rollout = rollout
-    le.main()
+    sampler = _GpuSampler()
+    sampler.start()
+    try:
+        le.main()
+    finally:
+        sampler.stop.set()
 
     n_episodes = _arg("eval.n_episodes")
     if n_episodes is not None:
@@ -135,6 +205,7 @@ def main() -> None:
         "episodes": episodes,
         "call_ms": call_ms,
         "call_net": call_net,
+        "gpu_others": sampler.summary(),
     }
     path = Path(out) / "timing.json"
     path.write_text(json.dumps(timing) + "\n")
