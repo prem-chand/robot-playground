@@ -1,9 +1,30 @@
 {
-  "compare": ["ACT", "Diffusion Policy"],
+  "compare": [
+    "ACT",
+    "Diffusion Policy"
+  ],
   "runs": [
-    {"label": "ACT", "eval_dir": "runs/imitation/eval/act_obj0", "train_dir": "runs/imitation/train/act_obj0", "train_steps": null},
-    {"label": "ACT + temporal ens.", "eval_dir": "runs/imitation/eval/act_obj0_te", "note": "eval only, ACT checkpoint"},
-    {"label": "Diffusion Policy", "eval_dir": "runs/imitation/eval/dp_obj0", "train_dir": "runs/imitation/train/dp_obj0", "train_steps": null},
-    {"label": "DP, 10 denoising steps", "eval_dir": "runs/imitation/eval/dp_obj0_k10", "note": "eval only, DP checkpoint"}
+    {
+      "label": "ACT",
+      "eval_dir": "runs/imitation/eval/act_obj0",
+      "train_dir": "runs/imitation/train/act_obj0",
+      "train_steps": 260000
+    },
+    {
+      "label": "ACT + temporal ens.",
+      "eval_dir": "runs/imitation/eval/act_obj0_te",
+      "note": "eval only, ACT checkpoint"
+    },
+    {
+      "label": "Diffusion Policy",
+      "eval_dir": "runs/imitation/eval/dp_obj0",
+      "train_dir": "runs/imitation/train/dp_obj0",
+      "train_steps": 150000
+    },
+    {
+      "label": "DP, 10 denoising steps",
+      "eval_dir": "runs/imitation/eval/dp_obj0_k10",
+      "note": "eval only, DP checkpoint"
+    }
   ]
 }
