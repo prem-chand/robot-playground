@@ -1,0 +1,205 @@
+#!/usr/bin/env bash
+# Local runner for the ACT vs Diffusion Policy demo on one Linux NVIDIA GPU.
+#
+# Usage:
+#   imitation/run_local.sh STEP [STEP ...]        run steps in this shell
+#   imitation/run_local.sh bg STEP [STEP ...]     run steps with nohup; log to imitation/logs/
+#
+# Steps, in order:
+#   setup        make the lerobot 0.7.0 venv (CUDA 12.8 wheels) outside the repo
+#   check        Python, lerobot and torch versions, GPU compute capability
+#   gate         only the GPU-free check (nvidia-smi, and GPU_FREE_CMD if set)
+#   episodes     find the episode ids of libero_object task 0 (writes $OUT/obj0_episodes.json)
+#   smoke        200-step ACT training, then a 1-episode eval of that checkpoint
+#   train-act    ACT training ($ACT_STEPS steps)
+#   train-dp     Diffusion Policy training ($DP_STEPS steps)
+#   resume-act   continue ACT training from checkpoints/last
+#   resume-dp    continue DP training from checkpoints/last
+#   eval-act     50 episodes, the same init states for every eval
+#   eval-dp
+#   eval-act-te  ACT with temporal ensembling (n_action_steps=1, coeff 0.01), eval only
+#   eval-dp-k10  DP with 10 denoising steps, eval only
+#   results      results table and bar chart (imitation/results/)
+#   all          train-act train-dp eval-act eval-dp eval-act-te eval-dp-k10 results
+#
+# Each GPU step first checks that the GPU is free (see gpu_gate). Set FORCE_GPU=1 to skip it.
+# If the machine has a job queue, put a check in GPU_FREE_CMD: a shell command that exits 0
+# only when the queue leaves the GPU free. imitation/local.env (gitignored) can set it.
+set -euo pipefail
+
+REPO=$(cd "$(dirname "$0")/.." && pwd)
+VENV=${LEROBOT_VENV:-$HOME/.venvs/lerobot-0.7.0}
+OUT=${OUT:-$REPO/runs/imitation}
+LOGS=$REPO/imitation/logs
+ACT_STEPS=${ACT_STEPS:-50000}
+DP_STEPS=${DP_STEPS:-50000}
+BATCH=${BATCH:-32}
+SAVE_FREQ=${SAVE_FREQ:-5000}
+WORKERS=${WORKERS:-8}
+SEED=${SEED:-1000}
+EVAL_EPISODES=${EVAL_EPISODES:-50}
+EVAL_BATCH=${EVAL_BATCH:-10}
+GPU_MAX_USED_MB=${GPU_MAX_USED_MB:-4096}
+GPU_MAX_UTIL=${GPU_MAX_UTIL:-30}
+
+[ -f "$REPO/imitation/local.env" ] && . "$REPO/imitation/local.env"
+
+export MUJOCO_GL=egl
+export PYOPENGL_PLATFORM=egl
+export TOKENIZERS_PARALLELISM=false
+export LIBERO_CONFIG_PATH=${LIBERO_CONFIG_PATH:-$HOME/.libero}
+npp=$("$VENV/bin/python" -c 'import nvidia.npp, os; print(os.path.join(nvidia.npp.__path__[0], "lib"))' 2>/dev/null || true)
+[ -n "$npp" ] && export LD_LIBRARY_PATH="$npp${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+
+mkdir -p "$OUT" "$LOGS"
+cd "$REPO"
+
+say() { printf '[%s] %s\n' "$(TZ=Asia/Kolkata date '+%F %H:%M:%S IST')" "$*"; }
+
+gpu_gate() {
+  [ "${FORCE_GPU:-0}" = 1 ] && { say "FORCE_GPU=1: GPU check skipped"; return 0; }
+  local used util
+  used=$(nvidia-smi --query-compute-apps=used_memory --format=csv,noheader,nounits | awk '{s+=$1} END {print s+0}')
+  util=$(nvidia-smi --query-gpu=utilization.gpu --format=csv,noheader,nounits | head -1 | tr -d ' ')
+  say "GPU: ${used} MiB used by other processes, ${util}% utilization"
+  if [ "$used" -gt "$GPU_MAX_USED_MB" ] || [ "$util" -gt "$GPU_MAX_UTIL" ]; then
+    say "GPU busy (limit ${GPU_MAX_USED_MB} MiB, ${GPU_MAX_UTIL}%). Not starting."
+    exit 3
+  fi
+  if [ -n "${GPU_FREE_CMD:-}" ]; then
+    if ! bash -c "$GPU_FREE_CMD"; then
+      say "GPU_FREE_CMD says another job holds or waits for the GPU. Not starting."
+      exit 3
+    fi
+    say "GPU_FREE_CMD: free"
+  fi
+}
+
+episodes_arg() {
+  local f=$OUT/obj0_episodes.json
+  [ -f "$f" ] || step_episodes
+  "$VENV/bin/python" -c "import json,sys; print(json.dumps(json.load(open(sys.argv[1]))['episode_ids']).replace(' ', ''))" "$f"
+}
+
+gpu_hours() {  # append the hours of one training segment to <train_dir>/gpu_hours.txt
+  local dir=$1 t0=$2
+  mkdir -p "$dir"
+  awk -v s=$(( $(date +%s) - t0 )) 'BEGIN {printf "%.4f\n", s/3600}' >> "$dir/gpu_hours.txt"
+}
+
+train() {  # train NAME STEPS POLICY_FLAGS...
+  local name=$1 steps=$2; shift 2
+  local dir=$OUT/train/$name
+  if [ -d "$dir/checkpoints" ]; then
+    say "$dir has checkpoints. Use resume-${name%%_*}, or move the folder away."
+    exit 1
+  fi
+  gpu_gate
+  local eps t0
+  eps=$(episodes_arg)
+  t0=$(date +%s)
+  say "Train $name for $steps steps"
+  "$VENV/bin/lerobot-train" \
+    --dataset.repo_id=lerobot/libero --dataset.episodes="$eps" \
+    "$@" \
+    --policy.push_to_hub=false --policy.device=cuda \
+    --batch_size="$BATCH" --num_workers="$WORKERS" --steps="$steps" --save_freq="$SAVE_FREQ" \
+    --seed="$SEED" --output_dir="$dir" --job_name="$name"
+  gpu_hours "$dir" "$t0"
+}
+
+resume() {  # resume NAME STEPS
+  local name=$1 steps=$2 dir=$OUT/train/$1
+  local cfg=$dir/checkpoints/last/pretrained_model/train_config.json
+  [ -f "$cfg" ] || { say "No checkpoint at $cfg"; exit 1; }
+  gpu_gate
+  local t0
+  t0=$(date +%s)
+  say "Resume $name from $(readlink "$dir/checkpoints/last") to $steps steps"
+  "$VENV/bin/lerobot-train" --config_path="$cfg" --resume=true --steps="$steps"
+  gpu_hours "$dir" "$t0"
+}
+
+evaluate() {  # evaluate TRAIN_NAME EVAL_NAME [EXTRA_FLAGS...]
+  local train_name=$1 eval_name=$2; shift 2
+  local ckpt=$OUT/train/$train_name/checkpoints/last/pretrained_model
+  [ -d "$ckpt" ] || { say "No checkpoint at $ckpt"; exit 1; }
+  gpu_gate
+  say "Eval $eval_name from $(readlink "$OUT/train/$train_name/checkpoints/last")"
+  "$VENV/bin/python" imitation/eval_timed.py \
+    --policy.path="$ckpt" "$@" \
+    --env.type=libero --env.task=libero_object --env.task_ids='[0]' --env.init_states=true \
+    --env.observation_height=256 --env.observation_width=256 \
+    --eval.n_episodes="$EVAL_EPISODES" --eval.batch_size="$EVAL_BATCH" \
+    --policy.device=cuda --seed="$SEED" --output_dir="$OUT/eval/$eval_name"
+}
+
+ACT_FLAGS=(--policy.type=act --policy.chunk_size=20 --policy.n_action_steps=20)
+DP_FLAGS=(--policy.type=diffusion --policy.horizon=16 --policy.n_action_steps=8 --policy.crop_shape='[224,224]')
+
+step_setup() {
+  if [ -x "$VENV/bin/lerobot-train" ]; then say "$VENV exists"; return; fi
+  uv venv -p 3.12 "$VENV"
+  uv pip install --python "$VENV/bin/python" --torch-backend=cu128 "lerobot[training,diffusion,libero]==0.7.0" nvidia-npp-cu12
+}
+
+step_check() {
+  "$VENV/bin/python" - <<'EOF'
+import sys
+assert sys.version_info >= (3, 12), f"Python {sys.version} is too old: LeRobot 0.7.0 needs 3.12 or newer"
+import lerobot, torch
+print("python", sys.version.split()[0], "| lerobot", lerobot.__version__, "| torch", torch.__version__, "cuda", torch.version.cuda)
+assert torch.cuda.is_available(), "CUDA is not available"
+cap = torch.cuda.get_device_capability()
+arch = f"sm_{cap[0]}{cap[1]}"
+print("GPU", torch.cuda.get_device_name(), arch, "| wheel archs", torch.cuda.get_arch_list())
+assert arch in torch.cuda.get_arch_list(), f"This torch wheel has no {arch} kernels. Use a CUDA 12.8+ wheel."
+from torchcodec.decoders import VideoDecoder  # noqa: F401
+print("torchcodec ok")
+EOF
+}
+
+step_episodes() {
+  "$VENV/bin/python" imitation/find_episodes.py --suite libero_object --task-id 0 --out "$OUT/obj0_episodes.json" < /dev/null
+}
+
+step_smoke() {
+  rm -rf "$OUT/train/smoke_act" "$OUT/eval/smoke_act"
+  local t0
+  t0=$(date +%s)
+  SAVE_FREQ=200 train smoke_act 200 "${ACT_FLAGS[@]}"
+  say "Smoke train took $(( $(date +%s) - t0 )) s"
+  EVAL_EPISODES=1 EVAL_BATCH=1 evaluate smoke_act smoke_act --eval.max_episode_steps=50
+  say "Smoke test done"
+}
+
+case ${1:-} in
+  "" | -h | --help) sed -n '2,24p' "$0"; exit 0 ;;
+  bg)
+    shift
+    log=$LOGS/$(date +%Y%m%d-%H%M%S)_${*// /_}.log
+    nohup "$0" "$@" > "$log" 2>&1 &
+    echo "Started PID $! with log $log"
+    exit 0 ;;
+esac
+
+for s in "$@"; do
+  case $s in
+    setup) step_setup ;;
+    check) step_check ;;
+    gate) gpu_gate ;;
+    episodes) step_episodes ;;
+    smoke) step_smoke ;;
+    train-act) train act_obj0 "$ACT_STEPS" "${ACT_FLAGS[@]}" ;;
+    train-dp) train dp_obj0 "$DP_STEPS" "${DP_FLAGS[@]}" ;;
+    resume-act) resume act_obj0 "$ACT_STEPS" ;;
+    resume-dp) resume dp_obj0 "$DP_STEPS" ;;
+    eval-act) evaluate act_obj0 act_obj0 ;;
+    eval-dp) evaluate dp_obj0 dp_obj0 ;;
+    eval-act-te) evaluate act_obj0 act_obj0_te --policy.n_action_steps=1 --policy.temporal_ensemble_coeff=0.01 ;;
+    eval-dp-k10) evaluate dp_obj0 dp_obj0_k10 --policy.num_inference_steps=10 ;;
+    results) "$VENV/bin/python" imitation/make_results.py --base "$REPO" ;;
+    all) "$0" train-act train-dp eval-act eval-dp eval-act-te eval-dp-k10 results ;;
+    *) echo "Unknown step: $s" >&2; exit 2 ;;
+  esac
+done
