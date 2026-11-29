@@ -11,6 +11,7 @@
 #   gate         only the GPU-free check (nvidia-smi, and GPU_FREE_CMD if set)
 #   episodes     find the episode ids of libero_object task 0 (writes $OUT/obj0_episodes.json)
 #   smoke        200-step ACT training, a short 1-episode eval, and the image/state check (check_obs.py)
+#   smoke-dp     300-step Diffusion Policy training, to measure its time per step
 #   train-act    ACT training ($ACT_STEPS steps)
 #   train-dp     Diffusion Policy training ($DP_STEPS steps)
 #   resume-act   continue ACT training from checkpoints/last
@@ -28,7 +29,7 @@
 # steps before a time. imitation/local.env (gitignored) can set both.
 set -euo pipefail
 
-REPO=$(cd "$(dirname "$0")/.." && pwd)
+REPO=${RUN_LOCAL_REPO:-$(cd "$(dirname "$0")/.." && pwd)}
 VENV=${LEROBOT_VENV:-$HOME/.venvs/lerobot-0.7.0}
 OUT=${OUT:-$REPO/runs/imitation}
 LOGS=$REPO/imitation/logs
@@ -189,13 +190,21 @@ step_smoke() {
   say "Smoke test done"
 }
 
+step_smoke_dp() {  # 300 DP steps: the steady step time sets DP_STEPS (its LR schedule needs the count up front)
+  rm -rf "$OUT/train/smoke_dp"
+  SAVE_FREQ=300 train smoke_dp 300 "${DP_FLAGS[@]}"
+}
+
 case ${1:-} in
-  "" | -h | --help) sed -n '2,24p' "$0"; exit 0 ;;
+  "" | -h | --help) sed -n '2,25p' "$0"; exit 0 ;;
   bg)
     shift
     steps="$*"
     log=$LOGS/$(date +%Y%m%d-%H%M%S)_${steps// /_}.log
-    nohup "$0" "$@" > "$log" 2>&1 &
+    # Run a copy, so that an edit of this file cannot change a long run in flight.
+    snap=${log%.log}.sh
+    cp "$0" "$snap"
+    RUN_LOCAL_REPO=$REPO nohup bash "$snap" "$@" > "$log" 2>&1 &
     echo "Started PID $! with log $log"
     exit 0 ;;
 esac
@@ -207,6 +216,7 @@ for s in "$@"; do
     gate) gpu_gate ;;
     episodes) step_episodes ;;
     smoke) step_smoke ;;
+    smoke-dp) step_smoke_dp ;;
     train-act) train act_obj0 "$ACT_STEPS" "${ACT_FLAGS[@]}" ;;
     train-dp) train dp_obj0 "$DP_STEPS" "${DP_FLAGS[@]}" ;;
     resume-act) resume act_obj0 "$ACT_STEPS" ;;
@@ -216,7 +226,7 @@ for s in "$@"; do
     eval-act-te) evaluate act_obj0 act_obj0_te --policy.n_action_steps=1 --policy.temporal_ensemble_coeff=0.01 ;;
     eval-dp-k10) evaluate dp_obj0 dp_obj0_k10 --policy.num_inference_steps=10 ;;
     results) "$VENV/bin/python" imitation/make_results.py --base "$REPO" ;;
-    all) "$0" train-act train-dp eval-act eval-dp eval-act-te eval-dp-k10 results ;;
+    all) bash "$0" train-act train-dp eval-act eval-dp eval-act-te eval-dp-k10 results ;;
     *) echo "Unknown step: $s" >&2; exit 2 ;;
   esac
 done
