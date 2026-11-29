@@ -193,7 +193,8 @@ case ${1:-} in
   "" | -h | --help) sed -n '2,24p' "$0"; exit 0 ;;
   bg)
     shift
-    log=$LOGS/$(date +%Y%m%d-%H%M%S)_${*// /_}.log
+    steps="$*"
+    log=$LOGS/$(date +%Y%m%d-%H%M%S)_${steps// /_}.log
     nohup "$0" "$@" > "$log" 2>&1 &
     echo "Started PID $! with log $log"
     exit 0 ;;
