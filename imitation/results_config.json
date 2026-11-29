@@ -1,30 +1,26 @@
 {
-  "compare": [
-    "ACT",
-    "Diffusion Policy"
-  ],
-  "runs": [
+  "tasks": [
     {
-      "label": "ACT",
-      "eval_dir": "runs/imitation/eval/act_obj0",
-      "train_dir": "runs/imitation/train/act_obj0",
-      "train_steps": 260000
+      "title": "LIBERO-Object task 0: pick up the alphabet soup and place it in the basket",
+      "short": "Pick and place (LIBERO-Object 0)",
+      "description": "44 demonstrations, 136 to 195 steps each. The env allows 280 steps.",
+      "compare": ["ACT", "Diffusion Policy"],
+      "runs": [
+        {"label": "ACT", "eval_dir": "runs/imitation/eval/act_obj0", "train_dir": "runs/imitation/train/act_obj0", "train_steps": 260000},
+        {"label": "ACT + temporal ens.", "eval_dir": "runs/imitation/eval/act_obj0_te", "note": "eval only, ACT checkpoint"},
+        {"label": "Diffusion Policy", "eval_dir": "runs/imitation/eval/dp_obj0", "train_dir": "runs/imitation/train/dp_obj0", "train_steps": 150000},
+        {"label": "DP, 10 denoising steps", "eval_dir": "runs/imitation/eval/dp_obj0_k10", "note": "eval only, DP checkpoint"}
+      ]
     },
     {
-      "label": "ACT + temporal ens.",
-      "eval_dir": "runs/imitation/eval/act_obj0_te",
-      "note": "eval only, ACT checkpoint"
-    },
-    {
-      "label": "Diffusion Policy",
-      "eval_dir": "runs/imitation/eval/dp_obj0",
-      "train_dir": "runs/imitation/train/dp_obj0",
-      "train_steps": 150000
-    },
-    {
-      "label": "DP, 10 denoising steps",
-      "eval_dir": "runs/imitation/eval/dp_obj0_k10",
-      "note": "eval only, DP checkpoint"
+      "title": "LIBERO-10 task 0: put both the alphabet soup and the tomato sauce in the basket",
+      "short": "Long horizon, two objects (LIBERO-10 0)",
+      "description": "33 demonstrations, 245 to 367 steps each. The env allows 520 steps.",
+      "compare": ["ACT", "Diffusion Policy"],
+      "runs": [
+        {"label": "ACT", "eval_dir": "runs/imitation/eval/act_long0", "train_dir": "runs/imitation/train/act_long0", "train_steps": 260000},
+        {"label": "Diffusion Policy", "eval_dir": "runs/imitation/eval/dp_long0", "train_dir": "runs/imitation/train/dp_long0", "train_steps": 150000}
+      ]
     }
   ]
 }

@@ -9,7 +9,7 @@
 #   setup        make the lerobot 0.7.0 venv (CUDA 12.8 wheels) outside the repo
 #   check        Python, lerobot and torch versions, GPU compute capability
 #   gate         only the GPU-free check (nvidia-smi, and GPU_FREE_CMD if set)
-#   episodes     find the episode ids of libero_object task 0 (writes $OUT/obj0_episodes.json)
+#   episodes     find the episode ids of the task (writes $OUT/${TAG}_episodes.json)
 #   smoke        200-step ACT training, a short 1-episode eval, and the image/state check (check_obs.py)
 #   smoke-dp     300-step Diffusion Policy training, to measure its time per step
 #   train-act    ACT training ($ACT_STEPS steps)
@@ -24,6 +24,9 @@
 #   prune-dp
 #   results      results table and bar chart (imitation/results/)
 #   all          train-act train-dp eval-act eval-dp eval-act-te eval-dp-k10 results
+#
+# TASK picks the task: obj0 (libero_object task 0, the default) or long0 (libero_10 task 0).
+# Example: TASK=long0 imitation/run_local.sh bg train-act
 #
 # Each GPU step first checks that the GPU is free (see gpu_gate). Set FORCE_GPU=1 to skip it.
 # If the machine has a job queue, put a check in GPU_FREE_CMD: a shell command that exits 0
@@ -45,6 +48,15 @@ SAVE_FREQ=${SAVE_FREQ:-5000}
 WORKERS=${WORKERS:-8}
 SEED=${SEED:-1000}
 EVAL_EPISODES=${EVAL_EPISODES:-50}
+# The task. TASK=long0 selects libero_10 task 0. Run names end in the tag: act_obj0, dp_long0, ...
+TASK=${TASK:-obj0}
+case $TASK in
+  obj0) SUITE=libero_object TASK_ID=0 ;;
+  long0) SUITE=libero_10 TASK_ID=0 ;;
+  *) echo "Unknown TASK: $TASK (obj0 or long0)" >&2; exit 2 ;;
+esac
+TAG=$TASK
+export TASK
 EVAL_BATCH=${EVAL_BATCH:-10}
 GPU_MAX_USED_MB=${GPU_MAX_USED_MB:-4096}
 GPU_MAX_UTIL=${GPU_MAX_UTIL:-30}
@@ -103,7 +115,7 @@ gpu_gate() {  # exit 3 unless the GPU stays free; retry for GATE_WAIT_MIN minute
 }
 
 episodes_arg() {
-  local f=$OUT/obj0_episodes.json
+  local f=$OUT/${TAG}_episodes.json
   [ -f "$f" ] || step_episodes
   "$VENV/bin/python" -c "import json,sys; print(json.dumps(json.load(open(sys.argv[1]))['episode_ids']).replace(' ', ''))" "$f"
 }
@@ -155,7 +167,7 @@ evaluate() {  # evaluate TRAIN_NAME EVAL_NAME [EXTRA_FLAGS...]
   say "Eval $eval_name from $(readlink "$OUT/train/$train_name/checkpoints/last")"
   "$VENV/bin/python" imitation/eval_timed.py \
     --policy.path="$ckpt" "$@" \
-    --env.type=libero --env.task=libero_object --env.task_ids='[0]' --env.init_states=true \
+    --env.type=libero --env.task="$SUITE" --env.task_ids="[$TASK_ID]" --env.init_states=true \
     --env.observation_height=256 --env.observation_width=256 \
     --eval.n_episodes="$EVAL_EPISODES" --eval.batch_size="$EVAL_BATCH" \
     --policy.device=cuda --seed="$SEED" --output_dir="$OUT/eval/$eval_name"
@@ -187,23 +199,23 @@ EOF
 }
 
 step_episodes() {
-  "$VENV/bin/python" imitation/find_episodes.py --suite libero_object --task-id 0 --out "$OUT/obj0_episodes.json" < /dev/null
+  "$VENV/bin/python" imitation/find_episodes.py --suite "$SUITE" --task-id "$TASK_ID" --split-name "$TAG" --out "$OUT/${TAG}_episodes.json" < /dev/null
 }
 
 step_smoke() {
-  rm -rf "$OUT/train/smoke_act" "$OUT/eval/smoke_act"
+  rm -rf "$OUT/train/smoke_act_$TAG" "$OUT/eval/smoke_act_$TAG"
   local t0
   t0=$(date +%s)
-  SAVE_FREQ=200 train smoke_act 200 "${ACT_FLAGS[@]}"
+  SAVE_FREQ=200 train "smoke_act_$TAG" 200 "${ACT_FLAGS[@]}"
   say "Smoke train took $(( $(date +%s) - t0 )) s"
-  EVAL_EPISODES=1 EVAL_BATCH=1 evaluate smoke_act smoke_act --eval.max_episode_steps=50
-  "$VENV/bin/python" imitation/check_obs.py "$OUT/eval/smoke_act/first_obs.npz" --episodes "$OUT/obj0_episodes.json"
+  EVAL_EPISODES=1 EVAL_BATCH=1 evaluate "smoke_act_$TAG" "smoke_act_$TAG" --eval.max_episode_steps=50
+  "$VENV/bin/python" imitation/check_obs.py "$OUT/eval/smoke_act_$TAG/first_obs.npz" --episodes "$OUT/${TAG}_episodes.json"
   say "Smoke test done"
 }
 
 step_smoke_dp() {  # 300 DP steps: the steady step time sets DP_STEPS (its LR schedule needs the count up front)
-  rm -rf "$OUT/train/smoke_dp"
-  SAVE_FREQ=300 train smoke_dp 300 "${DP_FLAGS[@]}"
+  rm -rf "$OUT/train/smoke_dp_$TAG"
+  SAVE_FREQ=300 train "smoke_dp_$TAG" 300 "${DP_FLAGS[@]}"
 }
 
 prune() {  # prune NAME: drop the optimizer state of the checkpoints before the latest (weights stay)
@@ -239,16 +251,16 @@ for s in "$@"; do
     episodes) step_episodes ;;
     smoke) step_smoke ;;
     smoke-dp) step_smoke_dp ;;
-    train-act) train act_obj0 "$ACT_STEPS" "${ACT_FLAGS[@]}" ;;
-    train-dp) train dp_obj0 "$DP_STEPS" "${DP_FLAGS[@]}" ;;
-    resume-act) resume act_obj0 "$ACT_STEPS" ;;
-    resume-dp) resume dp_obj0 "$DP_STEPS" ;;
-    eval-act) evaluate act_obj0 act_obj0 ;;
-    eval-dp) evaluate dp_obj0 dp_obj0 ;;
-    eval-act-te) evaluate act_obj0 act_obj0_te --policy.n_action_steps=1 --policy.temporal_ensemble_coeff=0.01 ;;
-    eval-dp-k10) evaluate dp_obj0 dp_obj0_k10 --policy.num_inference_steps=10 ;;
-    prune-act) prune act_obj0 ;;
-    prune-dp) prune dp_obj0 ;;
+    train-act) train "act_$TAG" "$ACT_STEPS" "${ACT_FLAGS[@]}" ;;
+    train-dp) train "dp_$TAG" "$DP_STEPS" "${DP_FLAGS[@]}" ;;
+    resume-act) resume "act_$TAG" "$ACT_STEPS" ;;
+    resume-dp) resume "dp_$TAG" "$DP_STEPS" ;;
+    eval-act) evaluate "act_$TAG" "act_$TAG" ;;
+    eval-dp) evaluate "dp_$TAG" "dp_$TAG" ;;
+    eval-act-te) evaluate "act_$TAG" "act_${TAG}_te" --policy.n_action_steps=1 --policy.temporal_ensemble_coeff=0.01 ;;
+    eval-dp-k10) evaluate "dp_$TAG" "dp_${TAG}_k10" --policy.num_inference_steps=10 ;;
+    prune-act) prune "act_$TAG" ;;
+    prune-dp) prune "dp_$TAG" ;;
     results) "$VENV/bin/python" imitation/make_results.py --base "$REPO" ;;
     all) bash "$0" train-act train-dp eval-act eval-dp eval-act-te eval-dp-k10 results ;;
     *) echo "Unknown step: $s" >&2; exit 2 ;;

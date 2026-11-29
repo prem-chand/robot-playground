@@ -82,3 +82,36 @@ def test_shared_gpu_marks_the_timing(tmp_path: Path):
     assert "†" not in text.splitlines()[2]
     assert text.splitlines()[3].count("†") == 1
     assert "DP (6.0 GiB)" in text
+
+
+def test_two_tasks_get_their_own_tables(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    t = {
+        "tasks": [
+            {
+                "title": "Easy",
+                "short": "Easy",
+                "compare": ["ACT", "DP"],
+                "runs": [
+                    {"label": "ACT", "eval_dir": _eval_dir(tmp_path, "a1", [True] * 50)},
+                    {"label": "DP", "eval_dir": _eval_dir(tmp_path, "d1", [True] * 49 + [False])},
+                ],
+            },
+            {
+                "title": "Long",
+                "short": "Long",
+                "compare": ["ACT", "DP"],
+                "runs": [
+                    {"label": "ACT", "eval_dir": _eval_dir(tmp_path, "a2", [True] * 10 + [False] * 40)},
+                    {"label": "DP", "eval_dir": _eval_dir(tmp_path, "d2", [True] * 40 + [False] * 10)},
+                ],
+            },
+        ]
+    }
+    cfg = tmp_path / "cfg.json"
+    cfg.write_text(json.dumps(t))
+    out = tmp_path / "out"
+    monkeypatch.setattr(sys, "argv", ["x", "--config", str(cfg), "--out-dir", str(out), "--base", str(tmp_path), "--no-chart"])
+    mr.main()
+    text = (out / "results.md").read_text()
+    assert text.index("### Easy") < text.index("No clear winner") < text.index("### Long")
+    assert "DP has the higher success rate (80% against 20%)" in text

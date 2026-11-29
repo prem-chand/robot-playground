@@ -10,7 +10,9 @@ The config file (default imitation/results_config.json) lists one entry per run:
   note         optional: short text for the table
 
 `compare` names the two labels for the verdict. If their 95% intervals overlap,
-the verdict is "no clear winner".
+the verdict is "no clear winner". With several tasks, the config has a `tasks`
+list. Each task has `title`, `short` (chart panel title), optional
+`description`, `compare` and `runs`, and gets its own table and verdict.
 
 Usage:
     python imitation/make_results.py [--config FILE] [--out-dir DIR]
@@ -181,25 +183,31 @@ def table(rows: list[Row]) -> str:
     return text
 
 
-def chart(rows: list[Row], path: Path) -> None:
+def chart(groups: list[tuple[str, list[Row]]], path: Path) -> None:
     import matplotlib
 
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
 
-    fig, ax = plt.subplots(figsize=(7, 3.6), dpi=150)
-    x = list(range(len(rows)))
-    rates = [100 * r.rate for r in rows]
-    err = [[100 * (r.rate - r.lo) for r in rows], [100 * (r.hi - r.rate) for r in rows]]
-    ax.bar(x, rates, width=0.6, color="#3b6ea5", yerr=err, capsize=6, ecolor="#222222")
-    for xi, r in zip(x, rows, strict=True):
-        ax.text(xi, 100 * r.hi + 2, f"{r.rate:.0%}", ha="center", va="bottom", fontsize=9)
-    ax.set_xticks(x, [r.label for r in rows], fontsize=9)
-    ax.set_ylim(0, 112)
-    ax.set_ylabel("Success rate (%)")
-    n = sorted({r.n for r in rows})
-    ax.set_title(f"Success on the same {'/'.join(map(str, n))} start states, 95% Wilson interval", fontsize=10)
-    ax.spines[["top", "right"]].set_visible(False)
+    widths = [max(2, len(rows)) for _, rows in groups]
+    fig, axes = plt.subplots(
+        1, len(groups), figsize=(1.7 * sum(widths) + 1, 3.8), dpi=150, squeeze=False,
+        gridspec_kw={"width_ratios": widths}, sharey=True,
+    )
+    for ax, (title, rows) in zip(axes[0], groups, strict=True):
+        x = list(range(len(rows)))
+        rates = [100 * r.rate for r in rows]
+        err = [[100 * (r.rate - r.lo) for r in rows], [100 * (r.hi - r.rate) for r in rows]]
+        ax.bar(x, rates, width=0.6, color="#3b6ea5", yerr=err, capsize=6, ecolor="#222222")
+        for xi, r in zip(x, rows, strict=True):
+            ax.text(xi, 100 * r.hi + 2, f"{r.rate:.0%}", ha="center", va="bottom", fontsize=9)
+        ax.set_xticks(x, [r.label.replace(", ", ",\n").replace(" + ", "\n+ ") for r in rows], fontsize=8)
+        ax.set_ylim(0, 112)
+        ax.set_title(title, fontsize=10)
+        ax.spines[["top", "right"]].set_visible(False)
+    axes[0][0].set_ylabel("Success rate (%)")
+    n = sorted({r.n for _, rows in groups for r in rows})
+    fig.suptitle(f"Success on the same {'/'.join(map(str, n))} start states per task, 95% Wilson interval", fontsize=10)
     fig.tight_layout()
     fig.savefig(path)
     plt.close(fig)
@@ -215,25 +223,38 @@ def main() -> None:
     args = ap.parse_args()
 
     cfg = json.loads(args.config.read_text())
-    rows = []
-    for entry in cfg["runs"]:
-        if not (args.base / entry["eval_dir"] / "eval_info.json").exists():
-            print(f"Skip {entry['label']}: no eval_info.json in {entry['eval_dir']}")
+    tasks = cfg.get("tasks", [cfg])
+    text = ""
+    groups: list[tuple[str, list[Row]]] = []
+    for task in tasks:
+        rows = []
+        for entry in task["runs"]:
+            if not (args.base / entry["eval_dir"] / "eval_info.json").exists():
+                print(f"Skip {entry['label']}: no eval_info.json in {entry['eval_dir']}")
+                continue
+            rows.append(load_row(entry, args.base))
+        if not rows:
             continue
-        rows.append(load_row(entry, args.base))
-    if not rows:
+        title = task.get("title", "")
+        if title:
+            text += f"### {title}\n\n"
+        if task.get("description"):
+            text += f"{task['description']}\n\n"
+        text += table(rows)
+        by_label = {r.label: r for r in rows}
+        a, b = task.get("compare", [rows[0].label, rows[-1].label])
+        if a in by_label and b in by_label:
+            text += f"\n**Verdict:** {verdict(by_label[a], by_label[b])}\n"
+        text += "\n"
+        groups.append((task.get("short", title), rows))
+    if not groups:
         raise SystemExit("No eval results found.")
 
-    by_label = {r.label: r for r in rows}
-    a, b = cfg.get("compare", [rows[0].label, rows[-1].label])
-    text = table(rows)
-    if a in by_label and b in by_label:
-        text += f"\n**Verdict:** {verdict(by_label[a], by_label[b])}\n"
     args.out_dir.mkdir(parents=True, exist_ok=True)
     (args.out_dir / "results.md").write_text(text)
     print(text)
     if not args.no_chart:
-        chart(rows, args.out_dir / "success_rate.png")
+        chart(groups, args.out_dir / "success_rate.png")
         print(f"Wrote {args.out_dir / 'results.md'} and {args.out_dir / 'success_rate.png'}")
 
 
