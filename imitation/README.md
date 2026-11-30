@@ -125,7 +125,7 @@ On LIBERO-10 task 0:
 
 ## Demo video
 
-`imitation/make_demo_video.sh` builds a 90 s draft video (1920×1080, no audio) at `runs/imitation/video/demo_draft.mp4`. It uses ffmpeg, the eval outputs, three dataset demos and a results chart. The failure clips need the videos of all 50 long-task episodes. LeRobot saves only 10, so run `TASK=long0 imitation/run_local.sh eval-act-render eval-dp-render` first. Set `AUTHOR` for the end card. The failure labels describe the picked episodes, so check them if the episodes change.
+`imitation/make_demo_video.sh` builds the 90 s demo video (1920×1080, no audio) at `runs/imitation/video/demo_final.mp4`. It uses ffmpeg, the eval outputs, three dataset demos and a results chart. The failure clips need the videos of all 50 long-task episodes. LeRobot saves only 10, so run `TASK=long0 imitation/run_local.sh eval-act-render eval-dp-render` first. `AUTHOR` sets the name on the end card. The failure labels describe the picked episodes, so check them if the episodes change.
 
 ## Limits
 

@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Draft demo video for the ACT vs Diffusion Policy demo: about 90 s, 1920x1080, 30 fps, no audio.
+# Demo video for the ACT vs Diffusion Policy demo: about 90 s, 1920x1080, 30 fps, no audio.
 #
 # Usage:
-#   imitation/make_demo_video.sh [OUT.mp4]      default: runs/imitation/video/demo_draft.mp4
+#   imitation/make_demo_video.sh [OUT.mp4]      default: runs/imitation/video/demo_final.mp4
 #
 # Segments (seconds):
 #   0-5    title card
@@ -22,13 +22,13 @@ set -euo pipefail
 
 REPO=$(cd "$(dirname "$0")/.." && pwd)
 VENV=${VENV:-$HOME/.venvs/lerobot-0.7.0}
-OUT=${1:-$REPO/runs/imitation/video/demo_draft.mp4}
+OUT=${1:-$REPO/runs/imitation/video/demo_final.mp4}
 EVAL=$REPO/runs/imitation/eval
 WORK=$REPO/runs/imitation/video/demo_work
 FONT=${FONT:-/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf}
 FONT_BOLD=${FONT_BOLD:-/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf}
 
-AUTHOR=${AUTHOR:-"[Your name]"}
+AUTHOR=${AUTHOR:-"Prem Chand"}
 LINK=${LINK:-"github.com/prem-chand/robot-playground"}
 # The labels describe ACT start state 14 and DP start state 18 (the first failures with video).
 ACT_FAIL_LABEL=${ACT_FAIL_LABEL:-"Drops the soup beside the basket"}
