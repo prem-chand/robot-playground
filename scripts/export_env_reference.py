@@ -1,13 +1,13 @@
 # pyright: reportMissingImports=false
-"""Record a cart-pole env trace in robot-playground-v0 for the robot-pg port check.
+"""Record a cart-pole env trace in the earlier prototype for the robot-pg port check.
 
-cd <robot-playground-v0 checkout> && uv run --extra rl python -I <this file> OUT.npz
+cd <prototype checkout> && uv run --extra rl python -I <this file> OUT.npz
 
 The actions come from the trained policy plus a fixed offset schedule that
 pushes some actions past the 10 N limit. The replay feeds the same actions,
-so it does not depend on the policy. The script runs only in the
-robot-playground-v0 checkout, so its robot_playground imports do not
-resolve here.
+so it does not depend on the policy. The script runs only in a
+checkout of an earlier private prototype of this project, so its imports
+do not resolve here.
 """
 
 import subprocess

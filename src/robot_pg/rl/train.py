@@ -1,4 +1,4 @@
-"""The cart-pole PPO train loop and its checkpoint, as in robot-playground-v0."""
+"""The cart-pole PPO train loop and its checkpoint, as in the earlier prototype."""
 
 import argparse
 import sys

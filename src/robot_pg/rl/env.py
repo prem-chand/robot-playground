@@ -1,4 +1,4 @@
-"""A gymnasium env on robot-playground-v0's cart-pole, with its control tick.
+"""A gymnasium env on the prototype cart-pole plant, with its control tick.
 
 The tick holds ctrl = clip(action / gear, ctrlrange) for control_dt, then
 runs mj_forward. The observation is [qpos, qvel] after that forward. The

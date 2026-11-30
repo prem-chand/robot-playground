@@ -1,4 +1,4 @@
-"""PPO networks, GAE, and the clipped update, as in robot-playground-v0."""
+"""PPO networks, GAE, and the clipped update, as in the earlier prototype."""
 
 import torch
 

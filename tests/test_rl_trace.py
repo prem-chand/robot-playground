@@ -1,4 +1,4 @@
-"""Replay a robot-playground-v0 env trace (MuJoCo 3.8.0) through the port.
+"""Replay an env trace of the earlier prototype (MuJoCo 3.8.0) through the port.
 
 scripts/export_env_reference.py wrote tests/data/cartpole_env_reference.npz.
 """
@@ -28,7 +28,7 @@ def replay(trace) -> dict[str, np.ndarray]:
     return {k: np.asarray(v) for k, v in out.items()}
 
 
-def test_replays_the_robot_playground_v0_env_trace():
+def test_replays_the_prototype_env_trace():
     trace = np.load(TRACE)
     got = replay(trace)
     assert (trace["terminated"].sum(), trace["clipped"].sum()) == (56, 281)
