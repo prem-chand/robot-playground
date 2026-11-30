@@ -2,6 +2,13 @@
 
 Controller experiments on simulated robots in MuJoCo. Each experiment asks one question about a controller's limit, such as "how hard a push can it take?". It sweeps the disturbance to the failure point over 5 seeds, and checks the result against an outside proof: an analytic bound, a second implementation, or a linear model.
 
+What the repo shows:
+
+- **Classical control with checks.** Damped least-squares reach on a Franka Panda and LQR on a cart-pole. Each limit has an independent check.
+- **Learned against classical control.** A PPO policy against an LQR on the same plant, with a replay of the original torch run to 5e-8.
+- **Imitation learning.** ACT against Diffusion Policy on two LIBERO manipulation tasks, tested on the same 50 start states with 95% intervals.
+- **Reproducible runs.** Each run has a content hash over the MuJoCo version, the compiled model, the controller graph and the seed.
+
 | Panda, damped least-squares reach | Cart-pole, LQR: recovers from a push |
 |---|---|
 | ![Panda arm reaches a grid of hand targets](docs/media/panda_reach.gif) | ![Cart-pole LQR recovers from a push on the pole](docs/media/cartpole_push_recover.gif) |
@@ -37,9 +44,19 @@ All values are the median of 5 seeds, unless the row says otherwise. Each experi
 |---|---|---|---|
 | [Panda: reach limits](experiments/panda_reach/NOTES.md) | At what torque limit and latency does a 1 cm reach fail? | Torque: 0.51 of nominal, or 0.96 if the arm must stay off its joint stops (4 of 5 seeds). Latency: 111 ms. | Static gravity bound (0.59), joint-limit constraint forces |
 | [Cart-pole: LQR limits](experiments/cartpole_lqr/NOTES.md) | How large a push, and how much pole-mass error, can a fixed LQR take? | Push: 0.883 N·s (5 seeds within 0.06%). Stays up from 0.05 to 12 times the nominal pole mass. | `python-control` gives the same gain to 1.4e-14 |
-| [Cart-pole: own PPO policy against LQR](experiments/cartpole_ppo/NOTES.md) | How large a push and tilt can a PPO policy trained in the author's own robot-playground-v0 repo take, against an LQR on the same plant? | Push: PPO 0.0024 N·s, LQR 0.190 N·s. Release tilt: PPO 0.014 rad, LQR 0.640 rad. The PPO falls with no push in 2 of 5 seeds, and holds 0.12 rad only on the side it trained on. | Replay of the robot-playground-v0 torch run to 5e-8, static capture bound 0.747 rad |
+| [Cart-pole: own PPO policy against LQR](experiments/cartpole_ppo/NOTES.md) | How large a push and tilt can a PPO policy trained in an earlier private prototype of this project take, against an LQR on the same plant? | Push: PPO 0.0024 N·s, LQR 0.190 N·s. Release tilt: PPO 0.014 rad, LQR 0.640 rad. The PPO falls with no push in 2 of 5 seeds, and holds 0.12 rad only on the side it trained on. | Replay of the prototype torch run to 5e-8, static capture bound 0.747 rad |
 
 The prediction and the surprise for each result are in its `NOTES.md`. Several predictions were wrong, and the notes keep them.
+
+### Imitation learning
+
+| Demo | Question | Result |
+|---|---|---|
+| [ACT against Diffusion Policy](imitation/README.md) | With the same demonstrations and a similar GPU budget, which policy completes a LIBERO task more often on the same 50 start states? Two tasks: a short pick and place, and a long task with two objects. | No clear winner on either task (short: 50/50 and 50/50; long: 46/50 and 47/50). Per action on the GPU, ACT is about 75 times cheaper than Diffusion Policy at 100 denoising steps, and about 8 times cheaper at 10. |
+
+![ACT and Diffusion Policy side by side on LIBERO-Object task 0](docs/media/imitation_obj0.gif)
+
+LIBERO-Object task 0, the same start state. ACT left, Diffusion Policy right. Both succeed.
 
 ## How an experiment works
 
@@ -65,14 +82,16 @@ uv run --extra dev pyright
 | Path | Contents |
 |---|---|
 | `src/robot_pg/` | Blocks, controllers, scenarios, the rollout loop, replay and the CLI |
-| `src/robot_pg/robots/` | Robot models: cart-pole, the robot-playground-v0 cart-pole, diff-drive, Panda, Unitree G1 |
+| `src/robot_pg/robots/` | Robot models: cart-pole, the prototype cart-pole (`cartpole_playground`), diff-drive, Panda, Unitree G1 |
 | `experiments/<name>/` | One script, `NOTES.md`, results, plots and videos for each experiment |
+| `imitation/` | ACT against Diffusion Policy with LeRobot: runner, notebook, eval timing, results table |
 | `tests/` | Unit tests |
 
 ## Credits
 
 - The Unitree G1 and Panda models come from [MuJoCo Menagerie](https://github.com/google-deepmind/mujoco_menagerie).
 - Each model folder keeps its license file and a `VENDORED.txt` with the source commit.
+- The imitation demo uses [LeRobot](https://github.com/huggingface/lerobot) and the `lerobot/libero` dataset of the [LIBERO](https://libero-project.github.io) benchmark.
 
 ## License
 

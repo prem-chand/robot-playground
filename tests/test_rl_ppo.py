@@ -87,7 +87,7 @@ def test_ppo_update_single_sample_minibatch_is_finite():
         assert torch.isfinite(p).all()
 
 
-def test_policy_starts_with_unit_std_and_v0_parameter_names():
+def test_policy_starts_with_unit_std_and_prototype_parameter_names():
     net = PolicyNet(4, 1)
     _, log_std = net(torch.zeros(3, 4))
     assert log_std.tolist() == [0.0]
