@@ -123,6 +123,10 @@ On LIBERO-10 task 0:
 
 - **20 settle steps.** After a reset, the LeRobot LIBERO env runs 10 no-op steps before the first observation. In LIBERO-10 task 0, three distractor objects (ketchup, milk, orange juice) are still in the air at that point. They land about 5 steps later. Some demonstrations also show objects that move in the first frames (for example, the orange juice tips over in episode 13). So it is not clear which start is closer to the data. `eval_timed.py --settle_steps=20` makes the env wait 20 steps, so the objects are at rest at the first observation. These rows show whether the falling objects change the result. The main rows use the stock env.
 
+## Demo video
+
+`imitation/make_demo_video.sh` builds the 90 s demo video (1920×1080, no audio) at `runs/imitation/video/demo_final.mp4`. It uses ffmpeg, the eval outputs, three dataset demos and a results chart. The failure clips need the videos of all 50 long-task episodes. LeRobot saves only 10, so run `TASK=long0 imitation/run_local.sh eval-act-render eval-dp-render` first. `AUTHOR` sets the name on the end card. The failure labels describe the picked episodes, so check them if the episodes change.
+
 ## Limits
 
 Read the results with these limits:
