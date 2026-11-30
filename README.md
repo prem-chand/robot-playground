@@ -54,6 +54,10 @@ The prediction and the surprise for each result are in its `NOTES.md`. Several p
 |---|---|---|
 | [ACT against Diffusion Policy](imitation/README.md) | With the same demonstrations and a similar GPU budget, which policy completes a LIBERO task more often on the same 50 start states? Two tasks: a short pick and place, and a long task with two objects. | No clear winner on either task (short: 50/50 and 50/50; long: 46/50 and 47/50). Per action on the GPU, ACT is about 75 times cheaper than Diffusion Policy at 100 denoising steps, and about 8 times cheaper at 10. |
 
+![ACT and Diffusion Policy side by side on LIBERO-Object task 0](docs/media/imitation_obj0.gif)
+
+LIBERO-Object task 0, the same start state. ACT left, Diffusion Policy right. Both succeed.
+
 ## How an experiment works
 
 1. Write the question and, where possible, a prediction in `NOTES.md` before any run. The notes say when a probe ran first and no blind prediction was recorded.

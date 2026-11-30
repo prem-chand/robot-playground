@@ -42,6 +42,16 @@ The question: with the same data, the same compute budget and the same test, whi
 
 ![Success rate with 95% intervals for both tasks](results/success_rate.png)
 
+![ACT and Diffusion Policy side by side on LIBERO-Object task 0](../docs/media/imitation_obj0.gif)
+
+LIBERO-Object task 0, eval episode 0 (the same start state for both). ACT left, Diffusion Policy right. Both succeed: ACT in 127 steps, Diffusion Policy in 144.
+
+![ACT and Diffusion Policy side by side on LIBERO-10 task 0](../docs/media/imitation_long0.gif)
+
+LIBERO-10 task 0, eval episode 0 (the same start state for both). ACT left, Diffusion Policy right. Both succeed: ACT in 248 steps, Diffusion Policy in 242.
+
+The clips play in real time (20 steps per second). The clip that finishes first holds its last frame.
+
 What the runs show:
 
 - **Success: no clear winner on either task.** Both policies complete LIBERO-Object task 0 in all 50 episodes. On the long LIBERO-10 task 0, ACT completes 46 and Diffusion Policy 47. Every failure on the long task runs to the 520-step limit.
