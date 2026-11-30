@@ -23,6 +23,8 @@
 #   eval-act-settle, eval-dp-settle
 #                the env waits SETTLE_STEPS (20) no-op steps after reset, not 10, eval only.
 #                In libero_10 task 0 some objects still fall after 10.
+#   eval-act-render, eval-dp-render
+#                the same eval, but it saves the videos of all episodes (for make_demo_video.sh)
 #   prune-act    drop the optimizer state of old ACT checkpoints (resume needs only the latest)
 #   prune-dp
 #   results      results table and bar chart (imitation/results/)
@@ -265,6 +267,8 @@ for s in "$@"; do
     eval-dp-k10) evaluate "dp_$TAG" "dp_${TAG}_k10" --policy.num_inference_steps=10 ;;
     eval-act-settle) evaluate "act_$TAG" "act_${TAG}_settle$SETTLE_STEPS" --settle_steps="$SETTLE_STEPS" ;;
     eval-dp-settle) evaluate "dp_$TAG" "dp_${TAG}_settle$SETTLE_STEPS" --settle_steps="$SETTLE_STEPS" ;;
+    eval-act-render) evaluate "act_$TAG" "act_${TAG}_render" --render_episodes="$EVAL_EPISODES" ;;
+    eval-dp-render) evaluate "dp_$TAG" "dp_${TAG}_render" --render_episodes="$EVAL_EPISODES" ;;
     prune-act) prune "act_$TAG" ;;
     prune-dp) prune "dp_$TAG" ;;
     results) "$VENV/bin/python" imitation/make_results.py --base "$REPO" ;;

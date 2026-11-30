@@ -26,6 +26,10 @@ the dataset frames to check image orientation, camera keys and state layout.
 --settle_steps=N (this script only) sets the no-op steps that the LIBERO env runs
 after each reset (LeRobot 0.7.0: 10). On some scenes objects still fall after 10.
 
+--render_episodes=N (this script only) saves videos of the first N episodes
+(LeRobot 0.7.0 saves 10). Rendering slows each step, so do not use the timing
+of such an eval.
+
 Usage (the same flags as lerobot-eval, --output_dir is required):
     python imitation/eval_timed.py --policy.path=... --env.type=libero ... --output_dir=DIR
 """
@@ -151,7 +155,8 @@ def main() -> None:
     if out is None:
         sys.exit("eval_timed.py needs --output_dir.")
     settle = _arg("settle_steps")
-    sys.argv = [a for a in sys.argv if not a.startswith("--settle_steps")]
+    render = _arg("render_episodes")
+    sys.argv = [a for a in sys.argv if not a.startswith(("--settle_steps", "--render_episodes"))]
     if settle is not None:
         import lerobot.envs.configs as envcfg  # type: ignore[import-not-found]
 
@@ -202,6 +207,14 @@ def main() -> None:
         return data
 
     le.rollout = rollout
+    if render is not None:
+        orig_all = le.eval_policy_all
+
+        def eval_all(*args: Any, **kwargs: Any) -> Any:
+            kwargs["max_episodes_rendered"] = int(render)
+            return orig_all(*args, **kwargs)
+
+        le.eval_policy_all = eval_all
     sampler = _GpuSampler()
     sampler.start()
     try:
