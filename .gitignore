@@ -8,3 +8,4 @@ __pycache__/
 /imitation/outputs/
 /imitation/act_vs_dp_work/
 /imitation/local.env
+.env
