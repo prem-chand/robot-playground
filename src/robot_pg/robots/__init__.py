@@ -124,7 +124,8 @@ class FailRule:
 @dataclass(frozen=True)
 class RobotSpec:
     """`mjcf` is relative to the robots folder. `base_body` takes the base
-    offset and the pushes, and `payload_body` takes `payload_kg`."""
+    offset and the pushes, and `payload_body` takes `payload_kg`. `home_key` is
+    the keyframe in the vendored file that loads as `home`."""
 
     name: str
     mjcf: str
@@ -133,6 +134,15 @@ class RobotSpec:
     ee_site: Site | None
     payload_body: str
     fail_rule: FailRule
+    home_key: str = HOME_KEY
+
+    def spec(self) -> mujoco.MjSpec:
+        spec = mujoco.MjSpec.from_file(str(ASSETS / self.mjcf))
+        if (site := self.ee_site) is not None:
+            spec.body(site.body).add_site(name=site.name, pos=list(site.pos))
+        if self.home_key != HOME_KEY:
+            spec.key(self.home_key).name = HOME_KEY
+        return spec
 
     def model(self) -> mujoco.MjModel:
         """A copy of the compiled model with no scenario applied."""
@@ -224,10 +234,7 @@ class Episode:
 
 @functools.cache
 def _compiled(robot: RobotSpec) -> mujoco.MjModel:
-    spec = mujoco.MjSpec.from_file(str(ASSETS / robot.mjcf))
-    if (site := robot.ee_site) is not None:
-        spec.body(site.body).add_site(name=site.name, pos=list(site.pos))
-    return spec.compile()
+    return robot.spec().compile()
 
 
 def _key(m: mujoco.MjModel) -> int:
@@ -302,5 +309,15 @@ ROBOTS: Mapping[str, RobotSpec] = {
         Site("hand", (0.0, 0.0, 0.1034)),
         "hand",
         FailRule(max_hold_error_m=0.2),
+    ),
+    "g1": RobotSpec(
+        "g1",
+        "unitree_g1/scene.xml",
+        "home",
+        "pelvis",
+        None,
+        "torso_link",
+        FailRule(),
+        home_key="stand",
     ),
 }

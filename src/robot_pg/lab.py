@@ -53,14 +53,11 @@ def load(name: str, edit: Callable[[mujoco.MjSpec], None] | None = None) -> mujo
     """A registry name, a folder under `robots/` holding `<name>.xml`, or a path."""
     robot = ROBOTS.get(name)
     if robot is not None:
-        path = ASSETS / robot.mjcf
+        spec = robot.spec()
     elif name.endswith(".xml"):
-        path = Path(name)
+        spec = mujoco.MjSpec.from_file(name)
     else:
-        path = ASSETS / name / f"{name}.xml"
-    spec = mujoco.MjSpec.from_file(str(path))
-    if robot is not None and (site := robot.ee_site) is not None:
-        spec.body(site.body).add_site(name=site.name, pos=list(site.pos))
+        spec = mujoco.MjSpec.from_file(str(ASSETS / name / f"{name}.xml"))
     if edit is not None:
         edit(spec)
     return spec.compile()
