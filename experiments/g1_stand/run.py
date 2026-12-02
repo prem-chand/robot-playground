@@ -153,41 +153,52 @@ def capture_bound(d: float) -> float:
 
 
 def ground_check(controller: str, direction: str, impulse: float, seed: int) -> dict:
-    """Replay a run and read the contact forces at each tick. Gives the peak ratio
-    of the center of pressure to the support edge along the push, both measured
-    from the home center of mass at the same tick, the peak foot slip, and the
-    peak ankle effort."""
+    """Replay a run and read the contact forces at each tick.
+
+    The window starts at the push and ends at the fall, or at the end of the
+    run. In it: the peak ratio of the center of pressure to the support edge
+    along the push, both from the home center of mass at the same tick, the foot
+    slip of the foot-sphere centers since the push started, and the peak ankle
+    effort. Before the push: the spread (std) of the center of pressure along
+    the push, from 0.2 s to the push start.
+    """
     run = push_run(controller, direction, impulse, seed)
     push = push_of(direction, impulse, seed)
     axis = np.array(push.force[:2]) / np.linalg.norm(push.force[:2])
     d = mujoco.MjData(MODEL)
     pelvis = MODEL.body("pelvis").id
-    feet = [MODEL.body(f"{s}_ankle_roll_link").id for s in ("left", "right")]
     ankles = [ACT.index(f"{s}_ankle_{j}_joint") for s in ("left", "right") for j in ("pitch", "roll")]
     force = np.zeros(6)
-    cop, foot_xy, effort = [], [], 0.0
+    rest, ratio, foot_xy, effort = [], [], [], 0.0
     for k in range(len(run.t)):
+        t = run.t[k]
+        if t < 0.2:
+            continue
         d.qpos[:], d.qvel[:], d.ctrl[:] = run.qpos[k], run.qvel[k], run.ctrl[k]
         d.xfrc_applied[:] = 0.0
-        if push.at_s <= run.t[k] < push.at_s + push.duration_s:
+        if push.at_s <= t < push.at_s + push.duration_s:
             d.xfrc_applied[pelvis, :3] = push.force
         mujoco.mj_forward(MODEL, d)
         fz, moment = 0.0, np.zeros(2)
         for c in range(d.ncon):
             mujoco.mj_contactForce(MODEL, d, c, force)
-            n = force[0]
-            fz += n
-            moment += n * d.contact[c].pos[:2]
-        if fz > 1.0:
-            edge = float(((d.geom_xpos[FOOT_GEOMS, :2] - COM0[:2]) @ axis).max())
-            cop.append(float((moment / fz - COM0[:2]) @ axis) / edge)
-        foot_xy.append(d.xpos[feet, :2].copy())
+            fz += force[0]
+            moment += force[0] * d.contact[c].pos[:2]
+        cop = float((moment / fz - COM0[:2]) @ axis) if fz > 1.0 else math.nan
+        if t < push.at_s:
+            rest.append(cop)
+            continue
+        edge = float(((d.geom_xpos[FOOT_GEOMS, :2] - COM0[:2]) @ axis).max())
+        ratio.append(cop / edge)
+        foot_xy.append(d.geom_xpos[FOOT_GEOMS, :2].reshape(2, 4, 2).mean(axis=1))
         effort = max(effort, float(np.abs(d.actuator_force[ankles]).max()))
     return {
-        "peak center of pressure / support edge": max(cop),
-        "peak foot slip (m)": float(np.abs(np.array(foot_xy) - foot_xy[0]).max()),
-        "peak ankle effort (N m)": effort,
+        "center of pressure spread before the push (mm)": 1e3 * float(np.nanstd(rest)),
+        "peak center of pressure / support edge in the push window": float(np.nanmax(ratio)),
+        "foot slip since the push started (mm)": 1e3 * float(np.abs(np.array(foot_xy) - foot_xy[0]).max()),
+        "peak ankle effort in the push window (N m)": effort,
         "stood": stood(run),
+        "fell at (s)": run.failed_at,
     }
 
 
@@ -210,9 +221,9 @@ def main() -> None:
         c: {k: round(float(np.median(v)) / bounds[k], 3) for k, v in by.items()}
         for c, by in j_star.items()
     }
-    result["ground check at 0.98 J*, seed 0"] = {
-        c: {k: ground_check(c, k, 0.98 * j_star[c][k][0], 0) for k in DIRECTIONS}
-        for c in CONTROLLERS
+    result["ground check, seed 0"] = {
+        f"{c} {k} at {f:g} J*": ground_check(c, k, f * j_star[c][k][0], 0)
+        for c in CONTROLLERS for k in DIRECTIONS for f in (0.98, 1.05)
     }
     impulses = np.round(np.arange(0.0, 30.01, 1.0), 2)
     grid = {

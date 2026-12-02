@@ -90,46 +90,102 @@
       "sideways": 1.0
     }
   },
-  "ground check at 0.98 J*, seed 0": {
-    "hold": {
-      "forward": {
-        "peak center of pressure / support edge": 0.97641955589617,
-        "peak foot slip (m)": 0.002435616160116713,
-        "peak ankle effort (N m)": 19.255200441321637,
-        "stood": true
-      },
-      "backward": {
-        "peak center of pressure / support edge": 0.9535977148922596,
-        "peak foot slip (m)": 0.003180083094053619,
-        "peak ankle effort (N m)": 11.438354334390757,
-        "stood": true
-      },
-      "sideways": {
-        "peak center of pressure / support edge": 0.9999961111272593,
-        "peak foot slip (m)": 0.051553631933379473,
-        "peak ankle effort (N m)": 8.240380902384555,
-        "stood": true
-      }
+  "ground check, seed 0": {
+    "hold forward at 0.98 J*": {
+      "center of pressure spread before the push (mm)": 2.417853546676589,
+      "peak center of pressure / support edge in the push window": 0.97641955589617,
+      "foot slip since the push started (mm)": 2.1246499903575176,
+      "peak ankle effort in the push window (N m)": 19.255200441321637,
+      "stood": true,
+      "fell at (s)": null
     },
-    "balance": {
-      "forward": {
-        "peak center of pressure / support edge": 1.0,
-        "peak foot slip (m)": 0.014300672855877468,
-        "peak ankle effort (N m)": 34.66878146588,
-        "stood": true
-      },
-      "backward": {
-        "peak center of pressure / support edge": 0.9613637783346788,
-        "peak foot slip (m)": 0.007183814117870054,
-        "peak ankle effort (N m)": 16.923173263414647,
-        "stood": true
-      },
-      "sideways": {
-        "peak center of pressure / support edge": 0.9999970931510398,
-        "peak foot slip (m)": 0.05560891615699587,
-        "peak ankle effort (N m)": 13.15586597895039,
-        "stood": true
-      }
+    "hold forward at 1.05 J*": {
+      "center of pressure spread before the push (mm)": 2.417853546676589,
+      "peak center of pressure / support edge in the push window": 0.9764872663117642,
+      "foot slip since the push started (mm)": 10.071426555350648,
+      "peak ankle effort in the push window (N m)": 19.589607592971788,
+      "stood": false,
+      "fell at (s)": 3.474
+    },
+    "hold backward at 0.98 J*": {
+      "center of pressure spread before the push (mm)": 2.417853546676589,
+      "peak center of pressure / support edge in the push window": 0.9535977148922596,
+      "foot slip since the push started (mm)": 1.899712809461468,
+      "peak ankle effort in the push window (N m)": 11.438354334390757,
+      "stood": true,
+      "fell at (s)": null
+    },
+    "hold backward at 1.05 J*": {
+      "center of pressure spread before the push (mm)": 2.417853546676589,
+      "peak center of pressure / support edge in the push window": 0.9916355295725974,
+      "foot slip since the push started (mm)": 12.332144920588457,
+      "peak ankle effort in the push window (N m)": 8.098990659513136,
+      "stood": false,
+      "fell at (s)": 2.862
+    },
+    "hold sideways at 0.98 J*": {
+      "center of pressure spread before the push (mm)": 0.44358554343106094,
+      "peak center of pressure / support edge in the push window": 0.9999961111272593,
+      "foot slip since the push started (mm)": 48.21729065136587,
+      "peak ankle effort in the push window (N m)": 8.240380902384555,
+      "stood": true,
+      "fell at (s)": null
+    },
+    "hold sideways at 1.05 J*": {
+      "center of pressure spread before the push (mm)": 0.44358554343106094,
+      "peak center of pressure / support edge in the push window": 0.9959991342221869,
+      "foot slip since the push started (mm)": 89.11018572923969,
+      "peak ankle effort in the push window (N m)": 7.02885319650618,
+      "stood": false,
+      "fell at (s)": 2.512
+    },
+    "balance forward at 0.98 J*": {
+      "center of pressure spread before the push (mm)": 18.508149360265616,
+      "peak center of pressure / support edge in the push window": 1.0,
+      "foot slip since the push started (mm)": 6.5399291694735044,
+      "peak ankle effort in the push window (N m)": 34.66878146588,
+      "stood": true,
+      "fell at (s)": null
+    },
+    "balance forward at 1.05 J*": {
+      "center of pressure spread before the push (mm)": 18.508149360265616,
+      "peak center of pressure / support edge in the push window": 1.0,
+      "foot slip since the push started (mm)": 49.509604245364834,
+      "peak ankle effort in the push window (N m)": 37.74063025565991,
+      "stood": false,
+      "fell at (s)": 2.7
+    },
+    "balance backward at 0.98 J*": {
+      "center of pressure spread before the push (mm)": 18.508149360265616,
+      "peak center of pressure / support edge in the push window": 0.9613637783346788,
+      "foot slip since the push started (mm)": 2.8640781048146353,
+      "peak ankle effort in the push window (N m)": 16.923173263414647,
+      "stood": true,
+      "fell at (s)": null
+    },
+    "balance backward at 1.05 J*": {
+      "center of pressure spread before the push (mm)": 18.508149360265616,
+      "peak center of pressure / support edge in the push window": 1.0,
+      "foot slip since the push started (mm)": 80.2081437006425,
+      "peak ankle effort in the push window (N m)": 16.63726697224412,
+      "stood": false,
+      "fell at (s)": 2.818
+    },
+    "balance sideways at 0.98 J*": {
+      "center of pressure spread before the push (mm)": 9.158410308337125,
+      "peak center of pressure / support edge in the push window": 0.9999970931510398,
+      "foot slip since the push started (mm)": 56.135406265584265,
+      "peak ankle effort in the push window (N m)": 13.15586597895039,
+      "stood": true,
+      "fell at (s)": null
+    },
+    "balance sideways at 1.05 J*": {
+      "center of pressure spread before the push (mm)": 9.158410308337125,
+      "peak center of pressure / support edge in the push window": 0.9981056876205092,
+      "foot slip since the push started (mm)": 74.0947270755786,
+      "peak ankle effort in the push window (N m)": 11.477827437121773,
+      "stood": false,
+      "fell at (s)": 2.266
     }
   }
 }
