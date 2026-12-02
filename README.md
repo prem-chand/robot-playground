@@ -1,5 +1,7 @@
 # robot-playground
 
+[![CI](https://github.com/prem-chand/robot-playground/actions/workflows/ci.yml/badge.svg)](https://github.com/prem-chand/robot-playground/actions/workflows/ci.yml)
+
 Controller experiments on simulated robots in MuJoCo. Each experiment asks one question about a controller's limit, such as "how hard a push can it take?". It sweeps the disturbance to the failure point over 5 seeds, and checks the result against an outside proof: an analytic bound, a second implementation, or a linear model.
 
 What the repo shows:
