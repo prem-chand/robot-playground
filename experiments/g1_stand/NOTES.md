@@ -26,7 +26,7 @@ How large a push can the G1 take before it falls, for a stiff pose hold and for 
 
 ## Prediction (recorded 2026-12-02, before any push run)
 
-Before this, one run held the stand pose for 10 s with no push. The pelvis stayed at 0.79 m. No push ran before these predictions. The question to the author named a balance controller with ankle and hip feedback. The final controller has no ankle roll term and no hip pitch term (see "Probes after the prediction").
+Before this, one run held the stand pose for 10 s with no push. The pelvis stayed at 0.79 m. No push ran before these predictions.
 
 - The author: the hold controller survives a backward push of 10 to 20 N s.
 - Claude: the limits follow the distance from the center of mass to the foot edge in the push direction (5.3 cm back, 11.7 cm forward, 14.8 cm to the side). A hand estimate of the capture-point bound m ω d gives about 6.7, 14.7 and 18.6 N s.
@@ -34,7 +34,7 @@ Before this, one run held the stand pose for 10 s with no push. The pelvis staye
   - Balance: within 10% of the hold in each direction. Ankle feedback cannot move the center of pressure past the foot edge. The hip term can add at most about 20% backward.
   - Neither controller goes above 1.3 times the bound in any direction.
 
-The list above keeps the words recorded before the push runs. "The bound" in it is the instant-push bound m ω d. The sections below call it the instant-push bound.
+The list above keeps the words recorded before the push runs. "The bound" in it is the instant-push bound m ω d. The sections below call it the instant-push bound. The question to the author named a balance controller with ankle and hip feedback. The final controller has no ankle roll term and no hip pitch term (see "Probes after the prediction").
 
 ## Probes after the prediction
 
@@ -79,7 +79,7 @@ The predictions were wrong in several places:
 - **Contact forces (MuJoCo).** `ground_check` replays seed 0 at 0.98 J* (stands) and at 1.05 J* (falls). It reads each contact force from the push to the fall, or to the end of the run.
   - The peak ankle effort in the 6 runs that fall is 7 to 38 N m, below the 50 N m limit. Thus the ankle torque limit does not cause these falls (seed 0).
   - In those runs, the center of pressure reaches 97.6% to 100% of the support edge before the fall. The edge comes from the foot spheres at the same tick. This is consistent with a fall over the foot edge. It is a weak check, because any body that tips over turns about the foot edge, and the ratio cannot go above 1.
-- **Foot slip.** The feet slide 48 to 56 mm in the sideways runs that stand, and 2 to 7 mm in the forward and backward runs that stand. Thus sliding is part of the sideways response. This experiment does not separate friction from the foot edge as the cause of the sideways fall.
+- **Foot slip (seed 0, 0.98 J*).** The feet slide 48 to 56 mm in the sideways runs that stand, and 2 to 7 mm in the forward and backward runs that stand. Thus sliding is part of the sideways response. This experiment does not separate friction from the foot edge as the cause of the sideways fall.
 - **Video.**
   - `hold_backward_stands.mp4` (0.95 J*) stands. `hold_backward_falls.mp4` (1.10 J*) tips back.
   - `balance_backward_stands.mp4` and `balance_backward_falls.mp4` show the same for balance.
@@ -87,11 +87,11 @@ The predictions were wrong in several places:
 
 ## Surprise
 
-1. **The hold is weakest forward, where the foot is longest.** It uses only 57% of the forward bound, but 90% of the backward bound. At 0.98 J*, its center of pressure does reach the toe (98% of the edge), with 19 N m of ankle effort. Balance puts 35 N m on the ankles and keeps the robot up at nearly twice the push. A likely cause (inferred, not measured): the servo builds ankle torque only as the body tilts, so the center of pressure reaches the toe too late. The capture-point term moves it to the toe as soon as the capture point moves.
+1. **The hold is weakest forward, where the foot is longest.** It uses only 57% of the forward bound, but 90% of the backward bound. At 0.98 J* on seed 0, its center of pressure does reach the toe (98% of the edge), with 19 N m of ankle effort. Balance puts 35 N m on the ankles and keeps the robot up at nearly twice the push. A likely cause (inferred, not measured): the servo builds ankle torque only as the body tilts, so the center of pressure reaches the toe too late. The capture-point term moves it to the toe as soon as the capture point moves.
 2. **Ankle roll feedback makes sideways balance worse. Hip roll feedback makes it better.** A likely cause (inferred, not measured): with both feet down, the hips move weight from one foot to the other across the 30 cm stance. The ankles can move the center of pressure only across one foot's width.
-3. **Balance lands within 6% of the pendulum bound in all three directions (medians),** with simple proportional feedback on four joints. With no stepping, the remaining margin is small.
-4. **The backward balance limit spreads by 10% across seeds** (7.88 to 8.66 N s). Every other limit spreads by 7% or less. Seeds 2 and 3 are low. The 5 seeds do not show which draw causes this.
-5. **The balance controller makes the center of pressure jitter at rest.** Before the push, its std along x is 18.5 mm for balance and 2.4 mm for the hold. The center of mass stays still. A likely cause (inferred, not tested): the sensor noise on qvel goes through the capture-point term into the ankle targets at 500 Hz. The jitter uses part of the 5.3 cm backward margin. It may also cause the spread in surprise 4.
+3. **Balance lands within 6% of the pendulum bound in all three directions (medians),** with simple proportional feedback on four joints. The probes at higher gains passed the bound: 19.2 N s forward at ankle pitch gain 4, and 23.3 N s sideways at hip roll gain 2. Thus the bound is an estimate and not a ceiling.
+4. **The backward balance limit spreads by 9% across seeds** (7.88 to 8.66 N s, range over median). Every other limit spreads by 7% or less. Seeds 2 and 3 are low. The hold's backward limit is also low on seeds 2 and 3 (6.88 and 6.94 N s), so the draw affects both controllers. The 5 seeds do not show which part of the draw causes this.
+5. **The balance controller makes the center of pressure jitter at rest.** From 0.2 s to the push on seed 0, its std along x is 18.5 mm for balance and 2.4 mm for the hold. A likely cause (inferred, not tested): the sensor noise on qvel goes through the capture-point term into the ankle targets at 500 Hz. The jitter uses part of the 5.3 cm backward margin.
 
 ## Next extension
 
