@@ -12,5 +12,4 @@ __pycache__/
 # Local agent-workflow files. They stay on disk but out of the public repo.
 /.audit/
 /docs/lab-audit.md
-/CLAUDE.md
 /orca.yaml
