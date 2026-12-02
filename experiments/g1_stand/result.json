@@ -1,0 +1,135 @@
+{
+  "mass (kg)": 33.341142000000005,
+  "center of mass height (m)": 0.691852381314299,
+  "omega (1/s)": 3.765544494125714,
+  "edge distance (m)": {
+    "forward": 0.11671470672118774,
+    "backward": 0.05328529327881227,
+    "sideways": 0.1484241940983188
+  },
+  "capture bound (N s)": {
+    "forward": 17.58485486299675,
+    "backward": 8.028244040217682,
+    "sideways": 22.36237390041256
+  },
+  "gains (rad per m of capture error, x and y)": {
+    "left_ankle_pitch_joint": [
+      2.0,
+      0.0
+    ],
+    "right_ankle_pitch_joint": [
+      2.0,
+      0.0
+    ],
+    "left_hip_roll_joint": [
+      0.0,
+      1.0
+    ],
+    "right_hip_roll_joint": [
+      0.0,
+      1.0
+    ]
+  },
+  "push limit J* (N s), per seed": {
+    "hold": {
+      "forward": [
+        9.946,
+        9.985,
+        10.281,
+        10.227,
+        9.834
+      ],
+      "backward": [
+        7.244,
+        7.202,
+        6.882,
+        6.936,
+        7.363
+      ],
+      "sideways": [
+        19.646,
+        20.076,
+        19.89,
+        19.839,
+        19.983
+      ]
+    },
+    "balance": {
+      "forward": [
+        17.976,
+        18.284,
+        19.192,
+        18.855,
+        17.944
+      ],
+      "backward": [
+        8.535,
+        8.54,
+        7.878,
+        7.886,
+        8.655
+      ],
+      "sideways": [
+        22.048,
+        22.324,
+        22.468,
+        22.363,
+        22.502
+      ]
+    }
+  },
+  "median J* / capture bound": {
+    "hold": {
+      "forward": 0.568,
+      "backward": 0.897,
+      "sideways": 0.889
+    },
+    "balance": {
+      "forward": 1.04,
+      "backward": 1.063,
+      "sideways": 1.0
+    }
+  },
+  "ground check at 0.98 J*, seed 0": {
+    "hold": {
+      "forward": {
+        "peak center of pressure / support edge": 0.97641955589617,
+        "peak foot slip (m)": 0.002435616160116713,
+        "peak ankle effort (N m)": 19.255200441321637,
+        "stood": true
+      },
+      "backward": {
+        "peak center of pressure / support edge": 0.9535977148922596,
+        "peak foot slip (m)": 0.003180083094053619,
+        "peak ankle effort (N m)": 11.438354334390757,
+        "stood": true
+      },
+      "sideways": {
+        "peak center of pressure / support edge": 0.9999961111272593,
+        "peak foot slip (m)": 0.051553631933379473,
+        "peak ankle effort (N m)": 8.240380902384555,
+        "stood": true
+      }
+    },
+    "balance": {
+      "forward": {
+        "peak center of pressure / support edge": 1.0,
+        "peak foot slip (m)": 0.014300672855877468,
+        "peak ankle effort (N m)": 34.66878146588,
+        "stood": true
+      },
+      "backward": {
+        "peak center of pressure / support edge": 0.9613637783346788,
+        "peak foot slip (m)": 0.007183814117870054,
+        "peak ankle effort (N m)": 16.923173263414647,
+        "stood": true
+      },
+      "sideways": {
+        "peak center of pressure / support edge": 0.9999970931510398,
+        "peak foot slip (m)": 0.05560891615699587,
+        "peak ankle effort (N m)": 13.15586597895039,
+        "stood": true
+      }
+    }
+  }
+}

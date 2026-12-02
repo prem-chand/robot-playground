@@ -6,7 +6,7 @@ Controller experiments on simulated robots in MuJoCo. Each experiment asks one q
 
 What the repo shows:
 
-- **Classical control with checks.** Damped least-squares reach on a Franka Panda and LQR on a cart-pole. Each limit has an independent check.
+- **Classical control with checks.** Damped least-squares reach on a Franka Panda, LQR on a cart-pole, and capture-point balance on a Unitree G1 humanoid. Each limit has an independent check.
 - **Learned against classical control.** A PPO policy against an LQR on the same plant, with a replay of the original torch run to 5e-8.
 - **Imitation learning.** ACT against Diffusion Policy on two LIBERO manipulation tasks, tested on the same 50 start states with 95% intervals.
 - **Reproducible runs.** Each run has a content hash over the MuJoCo version, the compiled model, the controller graph and the seed.
@@ -47,6 +47,7 @@ All values are the median of 5 seeds, unless the row says otherwise. Each experi
 | [Panda: reach limits](experiments/panda_reach/NOTES.md) | At what torque limit and latency does a 1 cm reach fail? | Torque: 0.51 of nominal, or 0.96 if the arm must stay off its joint stops (4 of 5 seeds). Latency: 111 ms. | Static gravity bound (0.59), joint-limit constraint forces |
 | [Cart-pole: LQR limits](experiments/cartpole_lqr/NOTES.md) | How large a push, and how much pole-mass error, can a fixed LQR take? | Push: 0.883 N·s (5 seeds within 0.06%). Stays up from 0.05 to 12 times the nominal pole mass. | `python-control` gives the same gain to 1.4e-14 |
 | [Cart-pole: own PPO policy against LQR](experiments/cartpole_ppo/NOTES.md) | How large a push and tilt can a PPO policy trained in an earlier private prototype of this project take, against an LQR on the same plant? | Push: PPO 0.0024 N·s, LQR 0.190 N·s. Release tilt: PPO 0.014 rad, LQR 0.640 rad. The PPO falls with no push in 2 of 5 seeds, and holds 0.12 rad only on the side it trained on. | Replay of the prototype torch run to 5e-8, static capture bound 0.747 rad |
+| [Unitree G1: stand under a push](experiments/g1_stand/NOTES.md) | How large a push on the pelvis can a stiff pose hold, and a capture-point balance controller, take with no step? | Forward: hold 9.98 N·s, balance 18.28 N·s. Backward: 7.20 and 8.54 N·s. Sideways: 19.89 and 22.36 N·s. Balance reaches the pendulum bound in each direction. The gains were tuned on seed-0 pushes. | Capture-point bound of an inverted pendulum (17.58, 8.03, 22.36 N·s), center of pressure at 95% to 100% of the foot edge from the MuJoCo contact forces |
 
 The prediction and the surprise for each result are in its `NOTES.md`. Several predictions were wrong, and the notes keep them.
 
@@ -102,4 +103,4 @@ The code is under the MIT license in [LICENSE](LICENSE). Each vendored model kee
 ## Next
 
 - Train the cart-pole PPO again from random starts with pushes, and run the same sweeps against the LQR.
-- Give the Unitree G1 a stand controller, and sweep the push to the fall point.
+- Give the G1 a capture step, the only way past the foot-edge bound, and get its balance gains from a linear model instead of a seed-0 grid.
