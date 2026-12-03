@@ -21,6 +21,7 @@ import glob
 import importlib.util
 import json
 import os
+import random
 import sys
 from pathlib import Path
 
@@ -67,6 +68,7 @@ def main() -> None:
     ap.add_argument("--task-id", type=int, default=0)
     ap.add_argument("--task-text", help="Skip LIBERO and use this task text.")
     ap.add_argument("--split-name", default="obj0")
+    ap.add_argument("--n-demos", type=int, help="Keep a fixed random subset of this many episodes.")
     ap.add_argument("--out", type=Path, help="Write the result as JSON to this file.")
     args = ap.parse_args()
 
@@ -106,6 +108,13 @@ def main() -> None:
 
     if not ids:
         sys.exit("No episodes match the task text. Check the suite and the task id.")
+    n_task = len(ids)
+    if args.n_demos is not None:
+        if not 0 < args.n_demos <= n_task:
+            sys.exit(f"--n-demos must be 1 to {n_task}, got {args.n_demos}.")
+        # One fixed order of all task episodes: a smaller subset is always inside a larger one.
+        ids = sorted(random.Random(0).sample(ids, n_task)[: args.n_demos])
+        print(f"Subset: {args.n_demos} of {n_task} episodes")
     lengths = eps.set_index("episode_index").loc[ids, "length"]
     print(f"Source: {source}")
     print(f"{len(ids)} episodes, {int(lengths.sum())} frames, length {int(lengths.min())} to {int(lengths.max())}")
@@ -122,6 +131,7 @@ def main() -> None:
             "task_text": task_text,
             "task_index": task_index,
             "episode_ids": ids,
+            "task_episodes": n_task,
             "frames": int(lengths.sum()),
             "splits_arg": splits,
         }

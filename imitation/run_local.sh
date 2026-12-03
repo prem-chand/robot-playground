@@ -33,6 +33,10 @@
 # TASK picks the task: obj0 (libero_object task 0, the default) or long0 (libero_10 task 0).
 # Example: TASK=long0 imitation/run_local.sh bg train-act
 #
+# N_DEMOS trains on a fixed random subset of the task demonstrations (data efficiency).
+# The run names end in _n$N_DEMOS, for example act_obj0_n10. Smaller subsets are inside larger ones.
+# Example: N_DEMOS=10 imitation/run_local.sh bg train-act
+#
 # Each GPU step first checks that the GPU is free (see gpu_gate). Set FORCE_GPU=1 to skip it.
 # If the machine has a job queue, put a check in GPU_FREE_CMD: a shell command that exits 0
 # only when the queue leaves the GPU free. GPU_NOT_BEFORE (a `date -d` string) blocks GPU
@@ -60,7 +64,8 @@ case $TASK in
   long0) SUITE=libero_10 TASK_ID=0 ;;
   *) echo "Unknown TASK: $TASK (obj0 or long0)" >&2; exit 2 ;;
 esac
-TAG=$TASK
+N_DEMOS=${N_DEMOS:-}
+TAG=$TASK${N_DEMOS:+_n$N_DEMOS}
 export TASK
 EVAL_BATCH=${EVAL_BATCH:-10}
 SETTLE_STEPS=${SETTLE_STEPS:-20}
@@ -205,7 +210,7 @@ EOF
 }
 
 step_episodes() {
-  "$VENV/bin/python" imitation/find_episodes.py --suite "$SUITE" --task-id "$TASK_ID" --split-name "$TAG" --out "$OUT/${TAG}_episodes.json" < /dev/null
+  "$VENV/bin/python" imitation/find_episodes.py --suite "$SUITE" --task-id "$TASK_ID" --split-name "$TAG" ${N_DEMOS:+--n-demos "$N_DEMOS"} --out "$OUT/${TAG}_episodes.json" < /dev/null
 }
 
 step_smoke() {
