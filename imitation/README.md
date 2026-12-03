@@ -11,6 +11,8 @@ The robot is a simulated Franka Panda arm in MuJoCo (robosuite). The policy sees
 
 The question: with the same data, the same compute budget and the same test, which policy completes the task more often? And what does each policy cost per action? Both tasks use the same settings and the same training steps.
 
+[PLAN.md](PLAN.md) is the plan that came before the runs. It lists where the runs differ from it.
+
 ## Results
 
 <!-- RESULTS:BEGIN -->
