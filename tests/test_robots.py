@@ -6,6 +6,7 @@ import mujoco
 import numpy as np
 import pytest
 
+from robot_pg import lab
 from robot_pg.cli import main
 from robot_pg.contract import Array, BlockSpec, Graph, SignalSpec
 from robot_pg.plant import parse_model
@@ -51,6 +52,7 @@ def test_each_robot_has_its_actuator_kinds():
     assert kinds == {
         "diffdrive": [("velocity", "rad/s")] * 2,
         "panda": [("position", "rad")] * 7 + [("position", "m")],
+        "g1": [("position", "rad")] * 29,
     }
 
 
@@ -85,6 +87,29 @@ def test_vendored_g1_loads_standing_on_the_floor_with_its_license():
         "4d038b3feae26ec82b46a4d586379114012a8ac7",
         "unitree_g1/",
     ]
+
+
+def test_g1_loads_its_stand_key_as_home_and_resets_standing():
+    stand = mujoco.MjModel.from_xml_path(str(ASSETS / "unitree_g1/scene.xml"))
+    for m in (lab.load("g1"), ROBOTS["g1"].model()):
+        assert [m.key(i).name for i in range(m.nkey)] == ["home"]
+        assert m.key_qpos[0].tolist() == stand.key("stand").qpos.tolist()
+        assert lab.home(m).body("pelvis").xpos[2] == pytest.approx(0.79)
+
+
+def test_g1_holds_its_home_pose_for_2_s():
+    m = lab.load("g1")
+    scale = np.array([a.scale for a in parse_model(m).actuators])
+    command = m.key_ctrl[m.key("home").id] / scale
+    out = lab.rollout(
+        m,
+        lambda obs: command,
+        2.0,
+        fail=lambda obs: "fell" if obs["qpos"][2] < 0.75 else None,
+    )
+    assert not out.failed, out.reason
+    joints = out.qpos[-1, 7:] - m.key_qpos[m.key("home").id, 7:]
+    assert np.abs(joints).max() < 0.01
 
 
 def test_inspect_lists_kinds_and_base_signals(capsys: pytest.CaptureFixture[str]):
@@ -234,6 +259,7 @@ def test_fail_rules_describe_their_thresholds():
     assert {n: r.fail_rule.describe() for n, r in ROBOTS.items()} == {
         "diffdrive": "cross-track > 0.5 m, or RunUnstable",
         "panda": "ee error > 0.2 m at the end of a hold, or RunUnstable",
+        "g1": "RunUnstable",
     }
 
 
