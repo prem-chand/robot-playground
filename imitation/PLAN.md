@@ -32,6 +32,8 @@ Budget about 3 to 5 GPU hours for each run. Measure the time of one training ste
 
 LeRobot 0.7.0 needs Python 3.12 or newer. Check the flag names with `lerobot-train --help` before a long run, because LeRobot changes quickly.
 
+These are the planned commands. They use `lerobot/libero_obj0`, a one-task dataset that the runs did not make. The commands that ran are in [README.md](README.md#the-commands).
+
 ```sh
 pip install "lerobot[training,diffusion,libero]"
 export MUJOCO_GL=egl
@@ -113,8 +115,10 @@ Stretch: train both on 10 and 25 demonstrations to compare data efficiency.
 
 The runs follow this plan, with these differences. [README.md](README.md) has the details.
 
-- **Episode selection.** `lerobot-edit-dataset` could not split `lerobot/libero` in LeRobot 0.7.0. The runs select the task episodes with `--dataset.episodes` on the full dataset.
+- **Episode selection.** `lerobot-edit-dataset` could not split `lerobot/libero` in LeRobot 0.7.0. The runs select the task episodes with `--dataset.episodes` on the full dataset. Thus the policies normalize with the statistics of all 40 tasks, not of the one task.
 - **Second task.** The runs add LIBERO-10 task 0, a long task with two objects.
+- **Demonstrations for each task.** LIBERO-Object task 0 has 44 demonstrations. LIBERO-10 task 0 has 33, fewer than the estimate of 40 to 50.
 - **Diffusion Policy settings.** The runs use horizon 16 and 8 action steps, with the 224×224 crop.
 - **Image size.** The evals set the env images to 256×256 to match the dataset.
-- **Training steps.** ACT trained for 260,000 steps and Diffusion Policy for 150,000, each in about 3.2 GPU hours on one RTX 5090.
+- **Settle steps.** On LIBERO-10 task 0, two more eval-only variants let the env wait 20 no-op steps after reset, not 10.
+- **Training steps.** ACT trained for 260,000 steps and Diffusion Policy for 150,000, each in 3.1 to 3.2 GPU hours on one RTX 5090.
