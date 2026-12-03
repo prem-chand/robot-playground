@@ -127,7 +127,7 @@ gpu_gate() {  # exit 3 unless the GPU stays free; retry for GATE_WAIT_MIN minute
 
 episodes_arg() {
   local f=$OUT/${TAG}_episodes.json
-  [ -f "$f" ] || step_episodes
+  [ -f "$f" ] || step_episodes >&2
   "$VENV/bin/python" -c "import json,sys; print(json.dumps(json.load(open(sys.argv[1]))['episode_ids']).replace(' ', ''))" "$f"
 }
 

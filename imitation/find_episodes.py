@@ -113,7 +113,7 @@ def main() -> None:
         if not 0 < args.n_demos <= n_task:
             sys.exit(f"--n-demos must be 1 to {n_task}, got {args.n_demos}.")
         # One fixed order of all task episodes: a smaller subset is always inside a larger one.
-        ids = sorted(random.Random(0).sample(ids, n_task)[: args.n_demos])
+        ids = sorted(random.Random(0).sample(sorted(ids), n_task)[: args.n_demos])
         print(f"Subset: {args.n_demos} of {n_task} episodes")
     lengths = eps.set_index("episode_index").loc[ids, "length"]
     print(f"Source: {source}")
