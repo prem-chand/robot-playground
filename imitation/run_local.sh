@@ -37,6 +37,10 @@
 # The run names end in _n$N_DEMOS, for example act_obj0_n10. Smaller subsets are inside larger ones.
 # Example: N_DEMOS=10 imitation/run_local.sh bg train-act
 #
+# EVAL_CKPT evaluates an earlier checkpoint, not checkpoints/last. Give the folder name of
+# the checkpoint. The eval name ends in _c$EVAL_CKPT, for example dp_obj0_n25_c100000.
+# Example: N_DEMOS=25 EVAL_CKPT=100000 imitation/run_local.sh eval-dp
+#
 # Each GPU step first checks that the GPU is free (see gpu_gate). Set FORCE_GPU=1 to skip it.
 # If the machine has a job queue, put a check in GPU_FREE_CMD: a shell command that exits 0
 # only when the queue leaves the GPU free. GPU_NOT_BEFORE (a `date -d` string) blocks GPU
@@ -171,11 +175,12 @@ resume() {  # resume NAME STEPS
 }
 
 evaluate() {  # evaluate TRAIN_NAME EVAL_NAME [EXTRA_FLAGS...]
-  local train_name=$1 eval_name=$2; shift 2
-  local ckpt=$OUT/train/$train_name/checkpoints/last/pretrained_model
+  local train_name=$1 eval_name=$2${EVAL_CKPT:+_c$EVAL_CKPT}; shift 2
+  local step=${EVAL_CKPT:-$(readlink "$OUT/train/$train_name/checkpoints/last")}
+  local ckpt=$OUT/train/$train_name/checkpoints/$step/pretrained_model
   [ -d "$ckpt" ] || { say "No checkpoint at $ckpt"; exit 1; }
   gpu_gate
-  say "Eval $eval_name from $(readlink "$OUT/train/$train_name/checkpoints/last")"
+  say "Eval $eval_name from $step"
   "$VENV/bin/python" imitation/eval_timed.py \
     --policy.path="$ckpt" "$@" \
     --env.type=libero --env.task="$SUITE" --env.task_ids="[$TASK_ID]" --env.init_states=true \
