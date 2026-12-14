@@ -33,6 +33,14 @@
 # TASK picks the task: obj0 (libero_object task 0, the default) or long0 (libero_10 task 0).
 # Example: TASK=long0 imitation/run_local.sh bg train-act
 #
+# N_DEMOS trains on a fixed random subset of the task demonstrations (data efficiency).
+# The run names end in _n$N_DEMOS, for example act_obj0_n10. Smaller subsets are inside larger ones.
+# Example: N_DEMOS=10 imitation/run_local.sh bg train-act
+#
+# EVAL_CKPT evaluates an earlier checkpoint, not checkpoints/last. Give the folder name of
+# the checkpoint. The eval name ends in _c$EVAL_CKPT, for example dp_obj0_n25_c100000.
+# Example: N_DEMOS=25 EVAL_CKPT=100000 imitation/run_local.sh eval-dp
+#
 # Each GPU step first checks that the GPU is free (see gpu_gate). Set FORCE_GPU=1 to skip it.
 # If the machine has a job queue, put a check in GPU_FREE_CMD: a shell command that exits 0
 # only when the queue leaves the GPU free. GPU_NOT_BEFORE (a `date -d` string) blocks GPU
@@ -49,7 +57,7 @@ LOGS=$REPO/imitation/logs
 ACT_STEPS=${ACT_STEPS:-260000}
 DP_STEPS=${DP_STEPS:-150000}
 BATCH=${BATCH:-32}
-SAVE_FREQ=${SAVE_FREQ:-5000}
+SAVE_FREQ=${SAVE_FREQ:-25000}
 WORKERS=${WORKERS:-8}
 SEED=${SEED:-1000}
 EVAL_EPISODES=${EVAL_EPISODES:-50}
@@ -60,7 +68,8 @@ case $TASK in
   long0) SUITE=libero_10 TASK_ID=0 ;;
   *) echo "Unknown TASK: $TASK (obj0 or long0)" >&2; exit 2 ;;
 esac
-TAG=$TASK
+N_DEMOS=${N_DEMOS:-}
+TAG=$TASK${N_DEMOS:+_n$N_DEMOS}
 export TASK
 EVAL_BATCH=${EVAL_BATCH:-10}
 SETTLE_STEPS=${SETTLE_STEPS:-20}
@@ -122,7 +131,7 @@ gpu_gate() {  # exit 3 unless the GPU stays free; retry for GATE_WAIT_MIN minute
 
 episodes_arg() {
   local f=$OUT/${TAG}_episodes.json
-  [ -f "$f" ] || step_episodes
+  [ -f "$f" ] || step_episodes >&2
   "$VENV/bin/python" -c "import json,sys; print(json.dumps(json.load(open(sys.argv[1]))['episode_ids']).replace(' ', ''))" "$f"
 }
 
@@ -166,11 +175,12 @@ resume() {  # resume NAME STEPS
 }
 
 evaluate() {  # evaluate TRAIN_NAME EVAL_NAME [EXTRA_FLAGS...]
-  local train_name=$1 eval_name=$2; shift 2
-  local ckpt=$OUT/train/$train_name/checkpoints/last/pretrained_model
+  local train_name=$1 eval_name=$2${EVAL_CKPT:+_c$EVAL_CKPT}; shift 2
+  local step=${EVAL_CKPT:-$(readlink "$OUT/train/$train_name/checkpoints/last")}
+  local ckpt=$OUT/train/$train_name/checkpoints/$step/pretrained_model
   [ -d "$ckpt" ] || { say "No checkpoint at $ckpt"; exit 1; }
   gpu_gate
-  say "Eval $eval_name from $(readlink "$OUT/train/$train_name/checkpoints/last")"
+  say "Eval $eval_name from $step"
   "$VENV/bin/python" imitation/eval_timed.py \
     --policy.path="$ckpt" "$@" \
     --env.type=libero --env.task="$SUITE" --env.task_ids="[$TASK_ID]" --env.init_states=true \
@@ -205,7 +215,7 @@ EOF
 }
 
 step_episodes() {
-  "$VENV/bin/python" imitation/find_episodes.py --suite "$SUITE" --task-id "$TASK_ID" --split-name "$TAG" --out "$OUT/${TAG}_episodes.json" < /dev/null
+  "$VENV/bin/python" imitation/find_episodes.py --suite "$SUITE" --task-id "$TASK_ID" --split-name "$TAG" ${N_DEMOS:+--n-demos "$N_DEMOS"} --out "$OUT/${TAG}_episodes.json" < /dev/null
 }
 
 step_smoke() {
