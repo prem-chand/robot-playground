@@ -1,0 +1,36 @@
+{
+  "tasks": [
+    {
+      "title": "10 of 44 demonstrations",
+      "short": "10 demonstrations",
+      "description": "1,564 frames. Another job used about 10.7 GiB of the GPU during the training and the evals.",
+      "compare": ["ACT", "Diffusion Policy"],
+      "runs": [
+        {"label": "ACT", "eval_dir": "runs/imitation/eval/act_obj0_n10", "train_dir": "runs/imitation/train/act_obj0_n10", "train_steps": 260000},
+        {"label": "Diffusion Policy", "eval_dir": "runs/imitation/eval/dp_obj0_n10", "train_dir": "runs/imitation/train/dp_obj0_n10", "train_steps": 150000}
+      ]
+    },
+    {
+      "title": "25 of 44 demonstrations",
+      "short": "25 demonstrations",
+      "description": "3,875 frames. The 25 include the 10 above. Another job used about 10.7 GiB of the GPU during the training. Each eval also shared the GPU (see †).",
+      "compare": ["ACT", "Diffusion Policy"],
+      "runs": [
+        {"label": "ACT", "eval_dir": "runs/imitation/eval/act_obj0_n25", "train_dir": "runs/imitation/train/act_obj0_n25", "train_steps": 260000},
+        {"label": "Diffusion Policy", "eval_dir": "runs/imitation/eval/dp_obj0_n25", "train_dir": "runs/imitation/train/dp_obj0_n25", "train_steps": 150000},
+        {"label": "DP at step 100,000", "eval_dir": "runs/imitation/eval/dp_obj0_n25_c100000", "note": "eval only, earlier DP checkpoint"},
+        {"label": "DP at step 135,000", "eval_dir": "runs/imitation/eval/dp_obj0_n25_c135000", "note": "eval only, earlier DP checkpoint"}
+      ]
+    },
+    {
+      "title": "All 44 demonstrations",
+      "short": "44 demonstrations",
+      "description": "6,867 frames. These are the main runs from the table above.",
+      "compare": ["ACT", "Diffusion Policy"],
+      "runs": [
+        {"label": "ACT", "eval_dir": "runs/imitation/eval/act_obj0", "train_dir": "runs/imitation/train/act_obj0", "train_steps": 260000},
+        {"label": "Diffusion Policy", "eval_dir": "runs/imitation/eval/dp_obj0", "train_dir": "runs/imitation/train/dp_obj0", "train_steps": 150000}
+      ]
+    }
+  ]
+}

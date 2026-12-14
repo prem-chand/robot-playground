@@ -122,3 +122,4 @@ The runs follow this plan, with these differences. [README.md](README.md) has th
 - **Image size.** The evals set the env images to 256×256 to match the dataset.
 - **Settle steps.** On LIBERO-10 task 0, two more eval-only variants let the env wait 20 no-op steps after reset, not 10.
 - **Training steps.** ACT trained for 260,000 steps and Diffusion Policy for 150,000, each in 3.1 to 3.2 GPU hours on one RTX 5090.
+- **Data efficiency.** The stretch ran on LIBERO-Object task 0 only, with one training seed for each subset size. No prediction was written before these runs. The subset runs shared the GPU with another job.
