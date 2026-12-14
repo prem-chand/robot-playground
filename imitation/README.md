@@ -101,7 +101,7 @@ The steps are plain LeRobot commands. For ACT:
 ```sh
 lerobot-train --dataset.repo_id=lerobot/libero --dataset.episodes='[813,818,...]' \
   --policy.type=act --policy.chunk_size=20 --policy.n_action_steps=20 \
-  --policy.push_to_hub=false --batch_size=32 --steps=N --save_freq=5000 --seed=1000 \
+  --policy.push_to_hub=false --batch_size=32 --steps=N --save_freq=25000 --seed=1000 \
   --output_dir=runs/imitation/train/act_obj0
 
 lerobot-eval --policy.path=runs/imitation/train/act_obj0/checkpoints/last/pretrained_model \
