@@ -8,62 +8,76 @@
 
 This document gives the concept for the Robot Playground project.
 
-The Robot Playground is a software platform for robot experiments in simulation. It supports wheeled robots, legged robots, and manipulators. It supports classical controllers, RL controllers, and hybrid controllers.
+The Robot Playground is a software platform for experiments with learned world models and sampling-based planners in simulation. The world models are JEPA models that predict in a latent space. The planner is MPPI, a form of MPC.
+
+The detailed steps, the checks, and the PR sequence for each phase are in [docs/world-model-plan.md](docs/world-model-plan.md).
 
 ## 2. Abbreviations
 
 | Abbreviation | Meaning |
 |---|---|
-| API | Application Programming Interface |
-| CBF | Control Barrier Function |
-| CI/CD | Continuous Integration and Continuous Deployment |
+| CEM | Cross-Entropy Method |
 | CMA-ES | Covariance Matrix Adaptation Evolution Strategy |
+| CNN | Convolutional Neural Network |
 | CPU | Central Processing Unit |
-| DC | Direct Current |
 | DoF | Degree of Freedom |
+| EMA | Exponential Moving Average |
 | GPU | Graphics Processing Unit |
-| LLM | Large Language Model |
+| JEPA | Joint-Embedding Predictive Architecture |
 | LQR | Linear Quadratic Regulator |
 | MJCF | MuJoCo XML model format |
-| MJX | MuJoCo XLA (JAX implementation of MuJoCo) |
+| MLP | Multi-Layer Perceptron |
 | MPC | Model Predictive Control |
-| MPM | Material Point Method |
-| PD | Proportional-Derivative |
+| MPPI | Model Predictive Path Integral control |
 | PPO | Proximal Policy Optimization |
-| QP | Quadratic Program |
-| RL | Reinforcement Learning |
-| SHAC | Short-Horizon Actor-Critic |
+| SIGReg | Sketched Isotropic Gaussian Regularization |
 | Sim-to-real | Transfer from simulation to real hardware |
-| Sysid | System identification |
-| URDF | Unified Robot Description Format |
-| WASM | WebAssembly |
-| WBC | Whole-Body Control |
+| VICReg | Variance-Invariance-Covariance Regularization |
 
 ## 3. Thesis
 
-The Robot Playground has one main function. It makes the claims about each controller measurable, comparable, and falsifiable. This function applies in simulation and on real hardware.
+A latent world model is useful for control only if a planner can use it. The loss of the model and the quality of its images do not show this.
+
+The Robot Playground has one main function. It measures how much control performance a planner keeps when the true dynamics are replaced by a learned latent model. It also finds where the model error breaks the plan.
 
 All the capabilities in this document support this function.
 
 ## 4. Positioning
 
-A different project with the name "MuJoCo Playground" exists. Google DeepMind released it in 2025. It supplies GPU-parallel RL environments on MJX.
+The prior work on latent world models and planning includes PLDM, DINO-WM, V-JEPA 2, LeWorldModel, and TD-MPC2. The links are in [docs/world-model-plan.md](docs/world-model-plan.md#prior-work).
 
-Do these steps:
+This project reports each result against two references on the same start states:
 
-1. Select a different name for this project.
-2. Make this project different from MuJoCo Playground in these three areas:
-    - Equal support for classical controllers and learned controllers.
-    - Realistic actuator models.
-    - Accurate measurement of the sim-to-real gap.
+- The same planner with the true dynamics.
+- A controller with a known limit, such as an LQR with an analytic bound.
+
+Thus each gap in performance has a cause:
+
+- A gap between the true dynamics and the learned model is model error.
+- A gap between the state cost and the latent goal cost is cost error.
+- A gap between MPPI and the LQR is planner error.
+
+The project does not train large models. It uses small robots and small models, so that each result is cheap to run again.
 
 ## 5. Architecture
 
-### 5.1 Controller Contract
+### 5.1 Three Parts of a Planner
 
-The controller contract is the most important design decision.
+Each planner in the project has three parts. You can replace each part independently.
 
-The contract is a standard interface for all controllers. It does not change with the type of controller. Each controller is a block. Each block declares these properties:
+| Part | Interface | Examples |
+|---|---|---|
+| Dynamics | `step(z, u) -> z_next`, in batches of `K` samples | MuJoCo (the oracle), a JEPA latent model |
+| Cost | `cost(z, u) -> (K,)`, summed over the horizon | A state cost, a distance to a goal embedding |
+| Optimizer | `plan(z0) -> u` | MPPI, CEM, gradient descent through the model |
+
+The oracle is MPPI with MuJoCo as the dynamics. It steps `K` copies of the robot with `mujoco.rollout`. The oracle gives the best result that the cost and the optimizer can get.
+
+The planner is a controller like any other. It reads an observation and writes an action. It runs inside `lab.rollout`, which applies latency, pushes, and sensor noise.
+
+### 5.2 Controller Contract
+
+Each controller declares these properties:
 
 - Control rate
 - Latency
@@ -71,26 +85,7 @@ The contract is a standard interface for all controllers. It does not change wit
 - Action specification
 - Compute budget
 
-A PD loop, a convex MPC, a QP-based WBC, and a PPO policy all connect through the same interface.
-
-You can connect blocks together. Examples:
-
-- An RL policy sends references to an MPC.
-- A residual RL policy adds corrections to an LQR.
-- An MPC is the teacher for the distillation of a policy.
-
-Hybrid controllers frequently give the most interesting results. Many frameworks make hybrid controllers difficult to build. This contract makes them easy to build.
-
-### 5.2 Layers
-
-Four layers are around the controller contract. You can replace each layer independently.
-
-| Layer | Contents |
-|---|---|
-| Robot description | MJCF or URDF, with metadata |
-| Actuator models | Refer to Section 6.1 |
-| Tasks and scenarios | Terrain, disturbances, objectives |
-| Physics backend | MuJoCo on CPU for high fidelity and debug. MJX or MuJoCo Warp for parallel training on many environments. |
+A planner must declare its real compute time as its latency. MPPI does not fit the per-tick budget of a simple controller. Thus it runs at its own rate, and its action reaches the plant after the measured compute time.
 
 ### 5.3 Reproducibility
 
@@ -103,245 +98,146 @@ Give each run a content hash. The hash includes these items:
 
 With this hash, you can replay each result exactly.
 
+These rules apply to planners and models:
+
+- MPPI uses a seeded random generator. Two plans from the same state and seed give the same action bitwise.
+- Torch trains each model. The project exports the weights to an `.npz` file and runs the forward pass in NumPy. Thus replay does not depend on torch.
+- The `digest` of a planner block covers the MPPI settings, the seed, and the SHA-256 of the weights.
+- Importing `robot_pg` does not load torch.
+
 ## 6. Core Capabilities
 
-### 6.1 Actuator Models
+### 6.1 Reward-Free Datasets
 
-Most sim-to-real failures occur in the actuators. Most simulators model an actuator as an ideal torque source. This model is not accurate.
+A world model learns from episodes, not from rewards. Each dataset stores the observations, the actions, the seed of each episode, and a content hash.
 
-Make actuators first-class objects in the platform. Supply a library of actuator models. The fidelity of the models increases in this sequence:
+Collect the episodes from a mix of policies:
 
-1. Ideal torque source
-2. DC motor with a torque-speed curve and current limits
-3. Gearbox friction, backlash, and reflected inertia
-4. Thermal derating
-5. Series elasticity
-6. Learned actuator networks (refer to Hwangbo et al., 2019)
+- Smoothed random actions
+- A classical controller with action noise
+- The oracle planner with action noise
 
-Add a sysid pipeline to the library. The pipeline does these steps:
+Measure the coverage of the state space for each dataset. A model cannot predict states that the data does not contain.
 
-1. It reads real data from a test bench or from the fleet.
-2. It fits the parameters of an actuator model to the data.
-3. It supplies the fitted model to all robots in the platform.
+### 6.2 JEPA World Models
 
-This capability is also useful to other laboratories.
+The model has two parts:
 
-### 6.2 Reality-Gap Meter
+- An encoder `f(obs) -> z`. The observation is the robot state or a camera image.
+- A predictor `g(z, u) -> z_next`.
 
-The reality-gap meter measures the difference between simulation and real hardware.
+The model has no decoder. It trains on a multi-step prediction loss in the latent space. A regularizer prevents collapse. The default regularizer is SIGReg (LeJEPA). VICReg and an EMA target encoder are ablations.
+
+Do these checks on each model:
+
+1. Measure the standard deviation of each latent dimension and the effective rank of the latent covariance. A collapsed model fails, whatever its loss.
+2. Fit a linear probe from the latent to the true MuJoCo state on held-out episodes. Report the probe accuracy against the prediction horizon.
+3. Compare the model with an MLP of the same size that predicts the raw state.
+
+### 6.3 Planning Costs in Latent Space
+
+A model with no decoder cannot compute a state cost. The default cost is the squared distance from the predicted latent to the latent of a goal observation, plus an action cost.
+
+This cost can be a weak measure of how near the goal is. Thus test the cost with the true dynamics before you use it with the learned model. Run the oracle with the state cost and then with the latent goal cost. The difference is the cost error.
+
+### 6.4 Model-Gap Meter
+
+The model-gap meter measures the difference between a learned model and MuJoCo.
 
 The meter does these steps:
 
-1. It replays real robot data in simulation, open-loop.
-2. It measures the divergence over a time horizon.
+1. It runs the learned model open-loop from recorded states and actions.
+2. It maps the predicted latents to the state with the linear probe.
+3. It measures the divergence from the MuJoCo state over a time horizon.
 
-The meter measures the divergence in these quantities:
+The meter also runs along each failed episode of a planner. This shows if the model error was large before the failure.
 
-- Joint tracking error
-- Contact timing
-- Energy
+### 6.5 Falsification
 
-With this meter, the sim-to-real gap becomes a number. You can monitor this number across simulator versions, actuator models, and randomization settings.
+Do not report only the success rate. Find the conditions that cause each planner to fail.
 
-### 6.3 Controller Zoo
+Sweep these parameters to the failure point, with bisection or CMA-ES:
 
-The controller zoo is a set of controllers with standardized metrics. All controllers use the same robot and the same scenario distribution.
-
-| Metric | Description |
-|---|---|
-| Tracking error | Difference between the commanded motion and the actual motion |
-| Cost of transport | Energy for each unit of weight and distance |
-| Push-recovery envelope | Largest push that the robot can resist without a fall |
-| Failure rate | Rate of failure under a fixed perturbation distribution |
-| Compute per step | Compute time for each control step |
-| Latency sensitivity | Decrease in performance when latency increases |
-
-The field does not have good data that compares MPC, RL, and hybrid controllers in equal conditions. The controller zoo supplies this data.
-
-### 6.4 Falsification
-
-Do not report only the average reward. Find the conditions that cause each controller to fail.
-
-Use adversarial search for this task. Applicable methods:
-
-- CMA-ES
-- Bayesian optimization
-- Learned adversary
-
-The search changes these parameters:
-
-- Pushes
-- Terrain
-- Payload
-- Friction
+- Push size
+- Model mass error
 - Latency
+- Number of MPPI samples and the horizon
 
-Report the failure frontier. Do not report only the mean.
+Report the failure frontier for the oracle, the latent planner, and the LQR on the same seeds.
 
-This method gives confidence in a policy before you deploy it to a fleet.
+### 6.6 Classical Analysis of the Planner
 
-### 6.5 Classical Analysis of Learned Policies
-
-This capability connects controls engineering and RL. Few platforms supply it.
+Near an equilibrium, a planner acts like a linear feedback controller.
 
 Do these steps:
 
-1. Linearize a trained policy around a nominal gait or posture.
-2. Calculate the effective gains from the linear model.
-3. Calculate the stability margins.
-4. Make Bode plots.
-5. Compare the results with an LQR for the same plant.
-6. (Optional) Try to certify regions of attraction. Use learned Lyapunov functions or CBFs.
+1. Fit the local gain of the planner around the equilibrium.
+2. Compare the gain with the LQR for the same plant and the same cost.
+3. Calculate the stability margins of each closed loop.
 
-This capability answers a research question: "In controls terms, what did the PPO policy learn?" The answer to this question is applicable for publication.
-
-### 6.6 Engine Randomization
-
-Run the same scenario in different physics engines:
-
-- MuJoCo
-- Isaac (PhysX)
-- Drake
-- Genesis
-- Newton
-
-The engines do not always agree. The disagreement is an estimate of the simulation uncertainty.
-
-**Hypothesis:** A policy that is robust across engines transfers to hardware better than a policy from parameter randomization in one engine. You can test this hypothesis.
-
-### 6.7 Differentiable Methods
-
-Use MJX gradients for these tasks:
-
-- Trajectory optimization
-- Gradient-based sysid
-- Analytic policy gradients (SHAC method)
-
-Compare the gradient-based methods with PPO for each robot class. Measure these two values:
-
-- Sample efficiency
-- Final performance
+With a quadratic cost and the Riccati terminal cost, the oracle MPPI action approaches the LQR action as the number of samples increases. This is a check of the planner code. The latent planner can then be compared with a known answer.
 
 ## 7. Long-Term Capabilities
 
-These capabilities are not possible at this time, or they are at the limit of current technology.
+These capabilities come after the phases in Section 8.
 
-### 7.1 One Policy for All Robot Bodies
+### 7.1 Pretrained Encoders
 
-When the platform has many robots, it becomes a data source. Use this data to train a cross-embodiment controller. The controller is a transformer or a graph network. A morphology description is an input to the policy.
+Compare an encoder that trains from the start with a frozen pretrained encoder, such as DINOv2 or V-JEPA 2. Measure the planner result and the compute time of each.
 
-Add procedural robot generation. Example parameters:
+### 7.2 Gradient Planning
 
-- Number of legs
-- Link lengths
-- Actuator positions
+The latent model is differentiable. Compare MPPI and CEM with gradient descent through the model, at the same compute budget.
 
-Then you can optimize the morphology and the controller together.
+### 7.3 Learned Costs and Value
 
-### 7.2 Autonomous Controls Researcher
+Add a learned value or a learned cost to the latent model. Measure if it extends the horizon that the planner can use.
 
-Connect an LLM agent to the experiment API. The agent does these tasks:
+### 7.4 Legged Robots
 
-- It proposes reward terms (Eureka method).
-- It proposes controller variants and ablations.
-- It starts parameter sweeps.
-- It reads the falsification results and makes changes.
-- It writes reports of the results.
+Apply the method to the Unitree G1 balance task. Compare the latent planner with the capture-point controller of `experiments/g1_stand`.
 
-The controller contract and the metrics layer are necessary for this capability. The agent must have a clear objective.
+### 7.5 Real Data
 
-### 7.3 Natural Language to Robot
-
-The user writes a description in natural language. Example: "A hexapod with 3-DoF legs and a 2 kg payload bay, on gravel."
-
-The platform then makes these items:
-
-1. An MJCF model
-2. A selection of actuators from the library
-3. A task
-4. A trained policy
-5. A falsification report
-
-### 7.4 Digital-Twin Loop with the Fleet
-
-The loop does these steps:
-
-1. Real deployment data goes back to the platform automatically.
-2. The sysid pipeline fits the twin of each robot again.
-3. The platform tests each candidate policy against the calibrated twins before rollout.
-
-This loop is CI/CD for robot behavior.
-
-### 7.5 Open-Ended Curricula
-
-The terrain generator and the policy change together (POET method). The generator learns to make terrain that is slightly more difficult than the current limit of the controller.
-
-### 7.6 Hardware-in-the-Loop
-
-Do these steps:
-
-1. Put a real actuator on a dynamometer bench.
-2. Connect the actuator to the simulation loop in real time.
-3. Use the real actuator in place of its simulated equivalent.
-
-This is an intermediate step between pure simulation and tests on the full robot.
-
-### 7.7 Physics Outside the MuJoCo Capability
-
-MuJoCo does not simulate some physics well. Add these capabilities:
-
-- Granular terrain (sand, mud, snow) with MPM coupling
-- Deformable bodies
-- Residual neural physics corrections, trained on real data
-
-### 7.8 Browser Access
-
-MuJoCo compiles to WASM. Thus a browser interface is possible.
-
-In the browser, a user can do these tasks:
-
-- Push a robot.
-- Change the gains live.
-- Compare MPC and RL on the same push.
-
-Applications: teaching and hiring screens.
+Train a world model on data from a real robot. Use the model-gap meter to compare the model with the robot data.
 
 ## 8. Sequence of Work
 
-Keep the scope narrow and deep at the start. Do the phases in this sequence.
+Do the phases in this sequence. Each phase ends in a check against an outside reference. Do not start a phase before the check of the previous phase passes.
 
-#### Phase 1: Foundations
+#### Phase 1: Oracle Planner
 
-1. Select three robots: a differential-drive base, a humanoid, and a 7-DoF arm.
-2. For each robot, make three controllers: one classical, one RL, and one hybrid.
-3. Connect all controllers through the controller contract (Section 5.1).
-4. Make sure that each run is deterministic and that you can replay it.
+1. Make MPPI with MuJoCo as the dynamics on the cart-pole.
+2. Make sure that, near the upright, the MPPI action approaches the LQR gain.
+3. Measure the push limit and the swing-up success against the LQR.
 
-#### Phase 2: Realism
+#### Phase 2: Data and Model
 
-1. Add the actuator library (Section 6.1).
-2. Add the reality-gap meter (Section 6.2).
+1. Collect a reward-free cart-pole dataset (Section 6.1).
+2. Train a JEPA model on the cart-pole state (Section 6.2).
+3. Pass the collapse check and the probe check.
 
-**NOTE:** Existing team experience in actuator sysid gives an advantage in this phase.
+#### Phase 3: Latent Planner
 
-#### Phase 3: Results
+1. Plan with MPPI in the latent space (Section 6.3).
+2. Run the oracle with the state cost, the oracle with the latent goal cost, and the latent planner on the same seeds.
+3. Add the model-gap meter (Section 6.4) and the falsification sweeps (Section 6.5).
 
-1. Add the falsification engine (Section 6.4).
-2. Add the policy-linearization analysis (Section 6.5).
+#### Phase 4: Pixels and the Arm
 
-**NOTE:** These two capabilities make the results that other researchers will cite.
+1. Train the same model from 64×64 camera images of the cart-pole.
+2. Plan the Panda reach to a goal image. Compare with the damped least-squares reach of `experiments/panda_reach`.
 
-#### Phase 4: Long-Term Capabilities
+#### Phase 5: Long-Term Capabilities
 
-1. Start the capabilities in Section 7. Start with cross-embodiment, the autonomous researcher, and the fleet digital-twin loop.
+1. Start the capabilities in Section 7.
 
-**NOTE:** These capabilities are easy after Phases 1 to 3. They are almost impossible without Phases 1 to 3.
+## 9. Existing Work
 
-## 9. Open Decision
+The repo has earlier experiments that are not part of this concept:
 
-Decide the primary use of the platform:
+- Classical controllers with limits: the Panda reach, the cart-pole LQR, and the G1 balance. The new work uses them as references.
+- The cart-pole PPO against the LQR.
+- The imitation track, ACT against Diffusion Policy on LIBERO. This track is closed.
 
-- **Option A:** A personal research and learning platform.
-- **Option B:** A platform for an engineering team or for an open-source community.
-
-This decision sets the necessary investment in the contract layer and in API stability at the start.
+These experiments stay in the repo with their results. They get no new runs unless a phase in Section 8 uses them as a reference.
