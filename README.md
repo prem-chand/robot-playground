@@ -102,5 +102,9 @@ The code is under the MIT license in [LICENSE](LICENSE). Each vendored model kee
 
 ## Next
 
+The next work is a JEPA world model with MPPI planning, first on the cart-pole and then from pixels. The steps, the checks and the open decisions are in [docs/world-model-plan.md](docs/world-model-plan.md). The imitation track is closed and gets no more runs.
+
+These two steps are parked until the world-model work decides their place:
+
 - Train the cart-pole PPO again from random starts with pushes, and run the same sweeps against the LQR.
 - Give the G1 a capture step, the only way past the foot-edge bound, and get its balance gains from a linear model instead of a grid.
