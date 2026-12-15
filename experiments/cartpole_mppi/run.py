@@ -44,8 +44,6 @@ PUSH_S = 0.1
 RAIL, RAIL_SOFT, RAIL_WEIGHT = 3.0, 2.5, 1e4
 PUSH_HI = 4.0
 PLAN_SEED = 1000
-# The default sigma and lam are the choice of `--probe` (probe.json).
-SIGMA, LAM = 12.0, 1000.0
 CHECK_SIGMA, CHECK_LAM = 0.3, 0.009
 # Each state has |K_c z0| above 2.4 N, so the relative gap does not blow up by cancellation.
 CHECK_STATES = np.array(
@@ -115,7 +113,12 @@ def latency_label(latency_s: float, measured_s: float | None) -> str:
 
 
 def config_label(cfg: Config, measured_s: float | None) -> str:
-    return f"K={cfg.samples}, horizon {cfg.horizon_s:g} s, lam {cfg.lam:.3g}, {latency_label(cfg.latency_s, measured_s)}"
+    head = f"K={cfg.samples}, horizon {cfg.horizon_s:g} s, sigma {cfg.sigma:g} N, lam {cfg.lam:.3g}"
+    return f"{head}, {latency_label(cfg.latency_s, measured_s)}"
+
+
+def row_label(task: str, cfg: Config, measured_s: float | None) -> str:
+    return f"{task}: {config_label(cfg, measured_s)}"
 
 
 def fail_lqr(obs: lab.Obs) -> str | None:
@@ -331,16 +334,20 @@ def run_all(jobs: Sequence[Job], workers: int, work_dir: Path) -> dict[Job, Any]
 
 @dataclass(frozen=True)
 class Profile:
-    """Every size in one place, so `--quick` runs the same code as the full run."""
+    """Every size in one place, so `--quick` runs the same code as the full run. Each task has its
+    own default `Config`, and each sweep moves one factor around the default of its task."""
 
     name: str
-    samples: int
-    horizon_s: float
+    push: Config
+    swing: Config
     k_values: tuple[int, ...]
-    horizons_s: tuple[float, ...]
-    lam_factors: tuple[float, ...]
+    push_horizons_s: tuple[float, ...]
+    push_lams: tuple[float, ...]
+    swing_horizons_s: tuple[float, ...]
+    swing_lams: tuple[float, ...]
     push_seeds: tuple[int, ...]
     swing_seeds: tuple[int, ...]
+    swing_sweep_seeds: tuple[int, ...]
     seconds: float
     steps: int
     check_ks: tuple[int, ...]
@@ -354,14 +361,17 @@ class Profile:
     out: Path
 
 
+# The push default is the operator probe (NOTES.md). The swing-up default is the choice of `--probe`.
 FULL = Profile(
-    "full", 256, 1.5, (64, 256, 1024), (0.5, 1.0, 1.5, 3.0), (1 / 3, 1.0, 3.0),
-    tuple(range(5)), tuple(range(50)), 6.0, 10, (64, 256, 1024, 4096), (10, 75), 60,
+    "full", Config(256, 0.2, 10.0, 6.0), Config(256, 1.5, 1000.0, 12.0),
+    (64, 256, 1024), (0.1, 0.2, 0.5, 1.0), (3.0, 10.0, 30.0), (0.5, 1.0, 1.5, 3.0), (300.0, 1000.0, 3000.0),
+    tuple(range(5)), tuple(range(50)), tuple(range(10)), 6.0, 10, (64, 256, 1024, 4096), (10, 75), 60,
     (3.0, 6.0, 12.0), (30.0, 100.0, 300.0, 1000.0), (1000, 1001, 1002), (0.1, 0.3), WORK, OUT,
 )
 QUICK = Profile(
-    "quick", 16, 0.3, (8, 16, 32), (0.1, 0.2, 0.3, 0.4), (1 / 3, 1.0, 3.0),
-    (0,), (0,), 2.0, 3, (8, 16, 32, 64), (5,), 5,
+    "quick", Config(16, 0.1, 10.0, 6.0), Config(16, 0.3, 1000.0, 12.0),
+    (8, 16, 32), (0.1, 0.2, 0.3), (3.0, 10.0, 30.0), (0.2, 0.3, 0.4), (300.0, 1000.0, 3000.0),
+    (0,), (0, 1), (0,), 2.0, 3, (8, 16, 32, 64), (5,), 5,
     (4.0, 8.0), (1.0,), (1000,), (0.1,), QUICK_OUT, QUICK_OUT,
 )
 
@@ -373,15 +383,33 @@ def measured_latency() -> float:
     return float(json.loads(path.read_text())["latency_s"])
 
 
-def sweep_configs(p: Profile, measured_s: float) -> dict[str, list[Config]]:
-    default = Config(p.samples, p.horizon_s, LAM, SIGMA)
+def sweep_configs(p: Profile, measured_s: float) -> dict[str, dict[str, list[Config]]]:
+    """Rows of each task, grouped by the factor that moves. The default row comes first."""
+    push, swing = p.push, p.swing
     return {
-        "default": [default],
-        "samples": [replace(default, samples=k) for k in p.k_values if k != p.samples],
-        "horizon": [replace(default, horizon_s=h) for h in p.horizons_s if h != p.horizon_s],
-        "lam": [replace(default, lam=LAM * f) for f in p.lam_factors if f != 1.0],
-        "latency": [replace(default, latency_s=s) for s in (0.02, 0.06, measured_s)],
+        "push": {
+            "default": [push],
+            "samples": [replace(push, samples=k) for k in p.k_values if k != push.samples],
+            "horizon": [replace(push, horizon_s=h) for h in p.push_horizons_s if h != push.horizon_s],
+            "lam": [replace(push, lam=x) for x in p.push_lams if x != push.lam],
+            "latency": [replace(push, latency_s=t) for t in (0.02, 0.06, measured_s)],
+        },
+        "swing-up": {
+            "default": [swing],
+            "samples": [replace(swing, samples=k) for k in p.k_values if k != swing.samples],
+            "horizon": [replace(swing, horizon_s=h) for h in p.swing_horizons_s if h != swing.horizon_s],
+            "lam": [replace(swing, lam=x) for x in p.swing_lams if x != swing.lam],
+        },
     }
+
+
+def rows_of(sweeps: dict[str, dict[str, list[Config]]], task: str) -> list[Config]:
+    return [c for group in sweeps[task].values() for c in group]
+
+
+def swing_seeds(p: Profile, cfg: Config) -> tuple[int, ...]:
+    """The default row gets the full set of start states. A sweep row gets the short set."""
+    return p.swing_seeds if cfg == p.swing else p.swing_sweep_seeds
 
 
 def checks() -> dict:
@@ -402,16 +430,14 @@ def checks() -> dict:
     }
 
 
-def build_jobs(p: Profile, sweeps: dict[str, list[Config]]) -> list[Job]:
+def build_jobs(p: Profile, sweeps: dict[str, dict[str, list[Config]]]) -> list[Job]:
+    """A job key holds the whole `Config`, so a row with other settings never reads another row's cache."""
     jobs: list[Job] = []
-    default = sweeps["default"][0]
-    every = [c for group in sweeps.values() for c in group]
     for rule in ("lqr", "rail"):
         jobs += [PushLimit(None, rule, s, p.seconds, p.steps) for s in p.push_seeds]
-        if rule == "rail":
-            jobs += [PushLimit(default, rule, s, p.seconds, p.steps) for s in p.push_seeds]
-    jobs += [PushLimit(c, "lqr", s, p.seconds, p.steps) for c in every for s in p.push_seeds]
-    jobs += [SwingUp(c, s, p.seconds) for c in every for s in p.swing_seeds]
+    jobs += [PushLimit(p.push, "rail", s, p.seconds, p.steps) for s in p.push_seeds]
+    jobs += [PushLimit(c, "lqr", s, p.seconds, p.steps) for c in rows_of(sweeps, "push") for s in p.push_seeds]
+    jobs += [SwingUp(c, s, p.seconds) for c in rows_of(sweeps, "swing-up") for s in swing_seeds(p, c)]
     jobs += [LqrGap(k, h, i, p.check_iters, i) for k in p.check_ks for h in p.check_horizons for i in range(len(CHECK_STATES))]
     return jobs
 
@@ -420,20 +446,27 @@ def lqr_2ms_limits() -> list[float]:
     return json.loads(LQR_RESULT.read_text())["push limit J* (N s), per seed"]
 
 
+def default_record(c: Config, measured_s: float) -> dict[str, Any]:
+    return {
+        "samples": c.samples, "horizon_s": c.horizon_s, "lam": c.lam, "sigma": c.sigma,
+        "latency": latency_label(c.latency_s, measured_s),
+    }
+
+
 def full_run(p: Profile, workers: int) -> None:
     measured_s = measured_latency()
     sweeps = sweep_configs(p, measured_s)
-    default = sweeps["default"][0]
-    every = [c for group in sweeps.values() for c in group]
     result: dict[str, Any] = {"profile": p.name, "checks": checks()}
     print(json.dumps(result["checks"], indent=2))
     out = run_all(build_jobs(p, sweeps), workers, p.work_dir)
 
     result["defaults"] = {
-        "samples": default.samples, "horizon_s": default.horizon_s, "lam": default.lam,
-        "sigma": default.sigma, "control_dt_s": CONTROL_DT, "seeds, push": list(p.push_seeds),
-        "seeds, swing-up": list(p.swing_seeds), "episode_s": p.seconds, "bisection steps": p.steps,
-        "bisection bracket (N s)": [0.0, PUSH_HI],
+        "push default": default_record(p.push, measured_s),
+        "swing-up default": default_record(p.swing, measured_s),
+        "control_dt_s": CONTROL_DT, "seeds, push": list(p.push_seeds),
+        "seeds, swing-up, default row": list(p.swing_seeds),
+        "seeds, swing-up, sweep rows": list(p.swing_sweep_seeds),
+        "episode_s": p.seconds, "bisection steps": p.steps, "bisection bracket (N s)": [0.0, PUSH_HI],
     }
     probe_file = p.out / "probe.json"
     result["probe"] = json.loads(probe_file.read_text()) if probe_file.exists() else None
@@ -454,37 +487,45 @@ def full_run(p: Profile, workers: int) -> None:
         limits = [out[PushLimit(None, rule, s, p.seconds, p.steps)][0] for s in p.push_seeds]
         result[f"LQR at 20 ms, push limit, {name} (N s), per seed"] = limits
 
-    table: dict[str, dict] = {}
-    for c in every:
-        label = config_label(c, measured_s)
+    push_table: dict[str, dict] = {}
+    for c in rows_of(sweeps, "push"):
         lat = latency_label(c.latency_s, measured_s)
         pushes = [out[PushLimit(c, "lqr", s, p.seconds, p.steps)] for s in p.push_seeds]
-        wins = [out[SwingUp(c, s, p.seconds)] for s in p.swing_seeds]
         row: dict[str, Any] = {
             f"push limit, LQR rule, {lat} (N s), per seed": [x for x, _ in pushes],
             f"push limit, LQR rule, {lat} (N s), median": float(np.median([x for x, _ in pushes])),
             f"push limit, LQR rule, {lat}, bisection hit the bracket top (no failure), per seed": [s for _, s in pushes],
-            f"swing-up successes, {lat}, of {len(wins)} start states": int(sum(wins)),
         }
-        if c == default:
+        if c == p.push:
             rail = [out[PushLimit(c, "rail", s, p.seconds, p.steps)] for s in p.push_seeds]
             row[f"push limit, rail only, {lat} (N s), per seed"] = [x for x, _ in rail]
             row[f"push limit, rail only, {lat} (N s), median"] = float(np.median([x for x, _ in rail]))
             row[f"push limit, rail only, {lat}, bisection hit the bracket top (no failure), per seed"] = [s for _, s in rail]
-        table[label] = row
-    result["MPPI rows"] = table
-    result["sweep membership"] = {k: [config_label(c, measured_s) for c in v] for k, v in sweeps.items()}
+        push_table[row_label("push", c, measured_s)] = row
+    result["MPPI push rows"] = push_table
+
+    swing_table: dict[str, dict] = {}
+    for c in rows_of(sweeps, "swing-up"):
+        lat = latency_label(c.latency_s, measured_s)
+        wins = [out[SwingUp(c, s, p.seconds)] for s in swing_seeds(p, c)]
+        swing_table[row_label("swing-up", c, measured_s)] = {
+            f"swing-up successes, {lat}, of {len(wins)} start states": int(sum(wins)),
+        }
+    result["MPPI swing-up rows"] = swing_table
+    result["sweep membership"] = {
+        task: {k: [row_label(task, c, measured_s) for c in v] for k, v in groups.items()} for task, groups in sweeps.items()
+    }
 
     p.out.mkdir(parents=True, exist_ok=True)
     (p.out / "result.json").write_text(json.dumps(result, indent=2) + "\n")
     print(json.dumps(result, indent=2))
     plot(p, result, sweeps, measured_s, lqr2)
-    videos(p, default, result)
+    videos(p, result, measured_s)
 
 
-def plot(p: Profile, result: dict, sweeps: dict[str, list[Config]], measured_s: float, lqr2: list[float]) -> None:
-    fig = Figure(figsize=(22, 7), layout="constrained")
-    ax1, ax2, ax3 = fig.subplots(1, 3, gridspec_kw={"width_ratios": [1, 1.6, 1.6]})
+def plot(p: Profile, result: dict, sweeps: dict[str, dict[str, list[Config]]], measured_s: float, lqr2: list[float]) -> None:
+    fig = Figure(figsize=(26, 8), layout="constrained")
+    ax1, ax2, ax3 = fig.subplots(1, 3, gridspec_kw={"width_ratios": [1, 1.8, 1.8]})
 
     gap = next(v for k, v in result.items() if k.startswith("LQR check"))
     for (h, rows), color in zip(gap.items(), (BLUE, ORANGE), strict=False):
@@ -500,20 +541,15 @@ def plot(p: Profile, result: dict, sweeps: dict[str, list[Config]], measured_s: 
     ax1.minorticks_off()
     ax1.legend(fontsize=7, loc="lower left")
 
-    rows = [("default", c) for c in sweeps["default"]] + [(g, c) for g in ("samples", "horizon", "lam", "latency") for c in sweeps[g]]
-    table = result["MPPI rows"]
-    labels, medians, dots, wins = [], [], [], []
-    for _, c in rows:
-        label = config_label(c, measured_s)
+    push_rows = rows_of(sweeps, "push")
+    labels = [row_label("push", c, measured_s) for c in push_rows]
+    table = result["MPPI push rows"]
+    y = np.arange(len(push_rows))[::-1]
+    for yy, c, label in zip(y, push_rows, labels, strict=True):
         lat = latency_label(c.latency_s, measured_s)
-        labels.append(label)
-        medians.append(table[label][f"push limit, LQR rule, {lat} (N s), median"])
-        dots.append(table[label][f"push limit, LQR rule, {lat} (N s), per seed"])
-        wins.append(table[label][f"swing-up successes, {lat}, of {len(p.swing_seeds)} start states"])
-    y = np.arange(len(rows))[::-1]
-    for yy, d, m in zip(y, dots, medians, strict=True):
+        d = table[label][f"push limit, LQR rule, {lat} (N s), per seed"]
         ax2.plot(d, [yy] * len(d), ".", color=BLUE, alpha=0.5)
-        ax2.plot([m], [yy], "|", color=BLUE, ms=12, mew=2)
+        ax2.plot([table[label][f"push limit, LQR rule, {lat} (N s), median"]], [yy], "|", color=BLUE, ms=12, mew=2)
     ax2.axvline(float(np.median(lqr2)), color=MUTED, ls="--", lw=1, label=f"LQR 2 ms, LQR rule: {np.median(lqr2):.3f} N s")
     lqr20 = result["LQR at 20 ms, push limit, LQR rule (N s), per seed"]
     ax2.axvline(float(np.median(lqr20)), color=ORANGE, ls="-.", lw=1, label=f"LQR 20 ms, LQR rule: {np.median(lqr20):.3f} N s")
@@ -521,8 +557,21 @@ def plot(p: Profile, result: dict, sweeps: dict[str, list[Config]], measured_s: 
     ax2.tick_params(axis="y", labelsize=6)
     ax2.legend(fontsize=7, loc="lower right")
 
-    ax3.barh(y, wins, color=BLUE)
-    ax3.set(yticks=y, yticklabels=labels, xlim=(0, len(p.swing_seeds)), xlabel=f"swing-up successes of {len(p.swing_seeds)} start states", title="MPPI swing-up")
+    swing_rows = rows_of(sweeps, "swing-up")
+    y = np.arange(len(swing_rows))[::-1]
+    labels, rates = [], []
+    for c in swing_rows:
+        lat = latency_label(c.latency_s, measured_s)
+        n = len(swing_seeds(p, c))
+        label = row_label("swing-up", c, measured_s)
+        wins = result["MPPI swing-up rows"][label][f"swing-up successes, {lat}, of {n} start states"]
+        labels.append(f"{label} ({n} start states)")
+        rates.append(wins / n)
+    ax3.barh(y, rates, color=BLUE)
+    for yy, c, r in zip(y, swing_rows, rates, strict=True):
+        n = len(swing_seeds(p, c))
+        ax3.text(r, yy, f" {round(r * n)} of {n}", va="center", fontsize=7)
+    ax3.set(yticks=y, yticklabels=labels, xlim=(0, 1.15), xlabel="swing-up success rate", title="MPPI swing-up")
     ax3.tick_params(axis="y", labelsize=6)
     for ax in (ax1, ax2, ax3):
         ax.grid(alpha=0.25, lw=0.5)
@@ -530,12 +579,12 @@ def plot(p: Profile, result: dict, sweeps: dict[str, list[Config]], measured_s: 
     print(f"plot {p.out / 'limits.png'}")
 
 
-def videos(p: Profile, default: Config, result: dict) -> None:
+def videos(p: Profile, result: dict, measured_s: float) -> None:
     n = os.cpu_count() or 1
-    lab.video(MODEL, swing_run(default, 0, p.seconds, nthread=n), p.out / "swing_up.mp4")
-    row = result["MPPI rows"][config_label(default, None)]
+    lab.video(MODEL, swing_run(p.swing, 0, p.seconds, nthread=n), p.out / "swing_up.mp4")
+    row = result["MPPI push rows"][row_label("push", p.push, measured_s)]
     limit = row[f"push limit, LQR rule, {NOW_LABEL} (N s), per seed"][0]
-    lab.video(MODEL, push_run(default, 0.95 * limit, 0, p.seconds, "lqr", nthread=n), p.out / "push_at_limit.mp4")
+    lab.video(MODEL, push_run(p.push, 0.95 * limit, 0, p.seconds, "lqr", nthread=n), p.out / "push_at_limit.mp4")
 
 
 def cpu_usage() -> str:
@@ -548,17 +597,14 @@ def cpu_usage() -> str:
     return next((x for x in reversed(text.splitlines()) if x.startswith("CPU usage")), "unavailable")
 
 
-def measure(runs: int = 9, k: int = 256, horizon_s: float = 1.5, warm: int = 2) -> None:
-    """Time `plan` and the rollout alone, 1 thread against all threads, interleaved."""
-    load_before, usage_before = os.getloadavg(), cpu_usage()
-    cfg = Config(k, horizon_s, LAM, SIGMA)
+def measure_one(cfg: Config, runs: int, warm: int, threads: tuple[int, ...]) -> dict[str, dict[str, dict]]:
+    """Time `plan` and the rollout alone for one config, 1 thread against all threads, interleaved."""
     z0 = np.array([0.0, math.pi, 0.0, 0.0])
-    threads = (1, os.cpu_count() or 1)
     ms: dict[int, dict[str, list[float]]] = {t: {"plan": [], "rollout": []} for t in threads}
     with Oracle(MODEL, SUBSTEPS, threads[0]) as one, Oracle(MODEL, SUBSTEPS, threads[1]) as many:
         oracles = dict(zip(threads, (one, many), strict=True))
         planners = {t: Mppi(o, cost, cfg.mppi, nu=1, seed=PLAN_SEED) for t, o in oracles.items()}
-        u = np.random.default_rng(0).uniform(-U_MAX, U_MAX, (k, cfg.mppi.horizon, 1))
+        u = np.random.default_rng(0).uniform(-U_MAX, U_MAX, (cfg.samples, cfg.mppi.horizon, 1))
         for i in range(warm + runs):
             for t in threads:
                 t0 = time.perf_counter()
@@ -570,26 +616,39 @@ def measure(runs: int = 9, k: int = 256, horizon_s: float = 1.5, warm: int = 2) 
                 if i >= warm:
                     ms[t]["plan"].append((t1 - t0) * 1e3)
                     ms[t]["rollout"].append((t2 - t1) * 1e3)
-    load_after, usage_after = os.getloadavg(), cpu_usage()
-    summary = {
+    return {
         f"{t} threads": {
             what: {"median": statistics.median(v), "min": min(v), "max": max(v), "runs": v}
             for what, v in ms[t].items()
         }
         for t in threads
     }
-    fast = summary[f"{threads[1]} threads"]["plan"]["median"]
+
+
+def measure(runs: int = 9, warm: int = 2) -> None:
+    """Time one plan at each default. The latency constant is the 12-thread plan time at the push default."""
+    load_before, usage_before = os.getloadavg(), cpu_usage()
+    threads = (1, os.cpu_count() or 1)
+    configs = {"push default": FULL.push, "swing-up default": FULL.swing}
+    summary = {
+        name: {
+            "what": f"one Mppi.plan, K={c.samples}, horizon {c.horizon_s:g} s (H={c.mppi.horizon}), 1 update, in ms",
+            "ms": measure_one(c, runs, warm, threads),
+        }
+        for name, c in configs.items()
+    }
+    fast = summary["push default"]["ms"][f"{threads[1]} threads"]["plan"]["median"]
+    load_after, usage_after = os.getloadavg(), cpu_usage()
     result = {
-        "what": f"one Mppi.plan, K={k}, horizon {horizon_s} s (H={cfg.mppi.horizon}), 1 update, in ms",
         "latency_s": fast / 1e3,
-        "latency basis": f"median plan time on {threads[1]} threads. The sweep rounds it to 2 ms ticks.",
+        "latency basis": f"median plan time at the push default on {threads[1]} threads. The sweep rounds it to 2 ms ticks.",
         "cpu_count": os.cpu_count(),
         "CPU usage before the runs (top)": usage_before,
         "CPU usage after the runs (top)": usage_after,
         "load average before (1, 5, 15 min)": load_before,
         "load average after (1, 5, 15 min)": load_after,
         "runs for each thread count": runs,
-        "ms": summary,
+        "configs": summary,
     }
     (OUT / "timing.json").write_text(json.dumps(result, indent=2) + "\n")
     print(json.dumps(result, indent=2))
@@ -600,7 +659,7 @@ def probe(p: Profile, workers: int) -> None:
     pushes of the small impulses. Stage 1 gave no push recovery at any pair, so stage 2 added the small
     pushes. The score is the swing-up successes plus the pushes that left the pole up."""
     hard = 0.8
-    grid = [Config(p.samples, p.horizon_s, lam, s) for s in p.probe_sigmas for lam in p.probe_lams]
+    grid = [Config(p.swing.samples, p.swing.horizon_s, lam, s) for s in p.probe_sigmas for lam in p.probe_lams]
     jobs: list[Job] = [Probe(c, seed, hard, p.seconds) for c in grid for seed in p.probe_seeds]
     jobs += [ProbePush(c, seed, i, p.seconds) for c in grid for seed in p.probe_seeds for i in p.probe_impulses]
     out = run_all(jobs, workers, p.work_dir)
@@ -624,7 +683,7 @@ def probe(p: Profile, workers: int) -> None:
         })
     best = max(rows, key=lambda r: (r[score_key], -r[rms_key]))
     result = {
-        "what": f"{NOW_LABEL}. K={p.samples}, horizon {p.horizon_s} s, seeds {list(p.probe_seeds)}. Stage 1: swing-ups from "
+        "what": f"{NOW_LABEL}. K={p.swing.samples}, horizon {p.swing.horizon_s} s, seeds {list(p.probe_seeds)}. Stage 1: swing-ups from "
         f"the nominal hang, and pushes of {hard} N s. Stage 2: pushes of {list(p.probe_impulses)} N s. Both with the LQR rule. "
         "Score is the swing-up successes plus the pushes survived. A tie goes to the lower RMS tilt.",
         "rows": rows,
