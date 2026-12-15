@@ -82,7 +82,7 @@ So the dynamics shape is a whole-horizon rollout, not a call for each step.
 
 ## Prediction (recorded 2026-12-15, before any closed-loop run)
 
-- The author: pending.
+- The author: none. The author chose to give no prediction (2026-12-15, before the full run).
 - Claude:
   - LQR check: the gap to -K_c z0 falls about as 1/√K and is below 2% at K = 4096.
   - Push limit, LQR rule, latency 0: 1.0 to 1.2 N·s, about 20% above the 2 ms LQR (0.883 N·s).
