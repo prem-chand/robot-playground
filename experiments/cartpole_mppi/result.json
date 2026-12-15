@@ -1,0 +1,744 @@
+{
+  "profile": "full",
+  "checks": {
+    "K_c": [
+      -8.438801845433686,
+      -67.85172931889446,
+      -10.086904531509221,
+      -14.18293803809137
+    ],
+    "max |K_c - K_python_control|": 1.7763568394002505e-15,
+    "max |P - P_python_control|": 0.0,
+    "max |Riccati residual|": 2.7000623958883807e-13,
+    "max |MuJoCo 10 steps - (A_c z + B_c u)| / max |A_c z + B_c u|, z = 1e-3, u = 0.1 N": 8.165048556842471e-07
+  },
+  "defaults": {
+    "push default": {
+      "samples": 256,
+      "horizon_s": 0.2,
+      "lam": 10.0,
+      "sigma": 6.0,
+      "latency": "latency 0 (compute not charged)"
+    },
+    "swing-up default": {
+      "samples": 256,
+      "horizon_s": 1.5,
+      "lam": 1000.0,
+      "sigma": 12.0,
+      "latency": "latency 0 (compute not charged)"
+    },
+    "control_dt_s": 0.02,
+    "seeds, push": [
+      0,
+      1,
+      2,
+      3,
+      4
+    ],
+    "seeds, swing-up, default row": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15,
+      16,
+      17,
+      18,
+      19,
+      20,
+      21,
+      22,
+      23,
+      24,
+      25,
+      26,
+      27,
+      28,
+      29,
+      30,
+      31,
+      32,
+      33,
+      34,
+      35,
+      36,
+      37,
+      38,
+      39,
+      40,
+      41,
+      42,
+      43,
+      44,
+      45,
+      46,
+      47,
+      48,
+      49
+    ],
+    "seeds, swing-up, sweep rows": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9
+    ],
+    "episode_s": 6.0,
+    "bisection steps": 10,
+    "bisection bracket (N s)": [
+      0.0,
+      4.0
+    ]
+  },
+  "probe": {
+    "what": "latency 0 (compute not charged). K=256, horizon 1.5 s, seeds [1000, 1001, 1002]. Stage 1: swing-ups from the nominal hang, and pushes of 0.8 N s. Stage 2: pushes of [0.1, 0.3] N s. Both with the LQR rule. Score is the swing-up successes plus the pushes survived. A tie goes to the lower RMS tilt.",
+    "rows": [
+      {
+        "sigma": 3.0,
+        "lam": 30.0,
+        "swing-up successes, latency 0 (compute not charged)": 0,
+        "push recoveries at 0.8 N s, LQR rule, latency 0 (compute not charged)": 0,
+        "pushes survived at [0.1, 0.3] N s, LQR rule, latency 0 (compute not charged)": 5,
+        "pushes recovered at [0.1, 0.3] N s, LQR rule, latency 0 (compute not charged)": 1,
+        "probe score, swing-up successes plus pushes survived, latency 0 (compute not charged)": 5,
+        "mean RMS tilt, last second of the swing-up, latency 0 (compute not charged) (rad)": 0.08462227266008938
+      },
+      {
+        "sigma": 3.0,
+        "lam": 100.0,
+        "swing-up successes, latency 0 (compute not charged)": 0,
+        "push recoveries at 0.8 N s, LQR rule, latency 0 (compute not charged)": 0,
+        "pushes survived at [0.1, 0.3] N s, LQR rule, latency 0 (compute not charged)": 3,
+        "pushes recovered at [0.1, 0.3] N s, LQR rule, latency 0 (compute not charged)": 2,
+        "probe score, swing-up successes plus pushes survived, latency 0 (compute not charged)": 3,
+        "mean RMS tilt, last second of the swing-up, latency 0 (compute not charged) (rad)": 0.1022872392063477
+      },
+      {
+        "sigma": 3.0,
+        "lam": 300.0,
+        "swing-up successes, latency 0 (compute not charged)": 0,
+        "push recoveries at 0.8 N s, LQR rule, latency 0 (compute not charged)": 0,
+        "pushes survived at [0.1, 0.3] N s, LQR rule, latency 0 (compute not charged)": 0,
+        "pushes recovered at [0.1, 0.3] N s, LQR rule, latency 0 (compute not charged)": 0,
+        "probe score, swing-up successes plus pushes survived, latency 0 (compute not charged)": 0,
+        "mean RMS tilt, last second of the swing-up, latency 0 (compute not charged) (rad)": 0.5631734296119125
+      },
+      {
+        "sigma": 3.0,
+        "lam": 1000.0,
+        "swing-up successes, latency 0 (compute not charged)": 0,
+        "push recoveries at 0.8 N s, LQR rule, latency 0 (compute not charged)": 0,
+        "pushes survived at [0.1, 0.3] N s, LQR rule, latency 0 (compute not charged)": 0,
+        "pushes recovered at [0.1, 0.3] N s, LQR rule, latency 0 (compute not charged)": 0,
+        "probe score, swing-up successes plus pushes survived, latency 0 (compute not charged)": 0,
+        "mean RMS tilt, last second of the swing-up, latency 0 (compute not charged) (rad)": 3.106794818369154
+      },
+      {
+        "sigma": 6.0,
+        "lam": 30.0,
+        "swing-up successes, latency 0 (compute not charged)": 0,
+        "push recoveries at 0.8 N s, LQR rule, latency 0 (compute not charged)": 0,
+        "pushes survived at [0.1, 0.3] N s, LQR rule, latency 0 (compute not charged)": 5,
+        "pushes recovered at [0.1, 0.3] N s, LQR rule, latency 0 (compute not charged)": 2,
+        "probe score, swing-up successes plus pushes survived, latency 0 (compute not charged)": 5,
+        "mean RMS tilt, last second of the swing-up, latency 0 (compute not charged) (rad)": 0.07104277757118392
+      },
+      {
+        "sigma": 6.0,
+        "lam": 100.0,
+        "swing-up successes, latency 0 (compute not charged)": 0,
+        "push recoveries at 0.8 N s, LQR rule, latency 0 (compute not charged)": 0,
+        "pushes survived at [0.1, 0.3] N s, LQR rule, latency 0 (compute not charged)": 4,
+        "pushes recovered at [0.1, 0.3] N s, LQR rule, latency 0 (compute not charged)": 1,
+        "probe score, swing-up successes plus pushes survived, latency 0 (compute not charged)": 4,
+        "mean RMS tilt, last second of the swing-up, latency 0 (compute not charged) (rad)": 0.12022993148231283
+      },
+      {
+        "sigma": 6.0,
+        "lam": 300.0,
+        "swing-up successes, latency 0 (compute not charged)": 1,
+        "push recoveries at 0.8 N s, LQR rule, latency 0 (compute not charged)": 0,
+        "pushes survived at [0.1, 0.3] N s, LQR rule, latency 0 (compute not charged)": 2,
+        "pushes recovered at [0.1, 0.3] N s, LQR rule, latency 0 (compute not charged)": 1,
+        "probe score, swing-up successes plus pushes survived, latency 0 (compute not charged)": 3,
+        "mean RMS tilt, last second of the swing-up, latency 0 (compute not charged) (rad)": 0.12302329534150792
+      },
+      {
+        "sigma": 6.0,
+        "lam": 1000.0,
+        "swing-up successes, latency 0 (compute not charged)": 0,
+        "push recoveries at 0.8 N s, LQR rule, latency 0 (compute not charged)": 0,
+        "pushes survived at [0.1, 0.3] N s, LQR rule, latency 0 (compute not charged)": 0,
+        "pushes recovered at [0.1, 0.3] N s, LQR rule, latency 0 (compute not charged)": 0,
+        "probe score, swing-up successes plus pushes survived, latency 0 (compute not charged)": 0,
+        "mean RMS tilt, last second of the swing-up, latency 0 (compute not charged) (rad)": 1.170534615296338
+      },
+      {
+        "sigma": 12.0,
+        "lam": 30.0,
+        "swing-up successes, latency 0 (compute not charged)": 0,
+        "push recoveries at 0.8 N s, LQR rule, latency 0 (compute not charged)": 0,
+        "pushes survived at [0.1, 0.3] N s, LQR rule, latency 0 (compute not charged)": 3,
+        "pushes recovered at [0.1, 0.3] N s, LQR rule, latency 0 (compute not charged)": 0,
+        "probe score, swing-up successes plus pushes survived, latency 0 (compute not charged)": 3,
+        "mean RMS tilt, last second of the swing-up, latency 0 (compute not charged) (rad)": 0.09090131577135353
+      },
+      {
+        "sigma": 12.0,
+        "lam": 100.0,
+        "swing-up successes, latency 0 (compute not charged)": 0,
+        "push recoveries at 0.8 N s, LQR rule, latency 0 (compute not charged)": 0,
+        "pushes survived at [0.1, 0.3] N s, LQR rule, latency 0 (compute not charged)": 5,
+        "pushes recovered at [0.1, 0.3] N s, LQR rule, latency 0 (compute not charged)": 0,
+        "probe score, swing-up successes plus pushes survived, latency 0 (compute not charged)": 5,
+        "mean RMS tilt, last second of the swing-up, latency 0 (compute not charged) (rad)": 0.08579748380717604
+      },
+      {
+        "sigma": 12.0,
+        "lam": 300.0,
+        "swing-up successes, latency 0 (compute not charged)": 0,
+        "push recoveries at 0.8 N s, LQR rule, latency 0 (compute not charged)": 0,
+        "pushes survived at [0.1, 0.3] N s, LQR rule, latency 0 (compute not charged)": 5,
+        "pushes recovered at [0.1, 0.3] N s, LQR rule, latency 0 (compute not charged)": 3,
+        "probe score, swing-up successes plus pushes survived, latency 0 (compute not charged)": 5,
+        "mean RMS tilt, last second of the swing-up, latency 0 (compute not charged) (rad)": 0.035618925135258474
+      },
+      {
+        "sigma": 12.0,
+        "lam": 1000.0,
+        "swing-up successes, latency 0 (compute not charged)": 3,
+        "push recoveries at 0.8 N s, LQR rule, latency 0 (compute not charged)": 0,
+        "pushes survived at [0.1, 0.3] N s, LQR rule, latency 0 (compute not charged)": 3,
+        "pushes recovered at [0.1, 0.3] N s, LQR rule, latency 0 (compute not charged)": 2,
+        "probe score, swing-up successes plus pushes survived, latency 0 (compute not charged)": 6,
+        "mean RMS tilt, last second of the swing-up, latency 0 (compute not charged) (rad)": 0.03152369671744345
+      }
+    ],
+    "chosen": {
+      "sigma": 12.0,
+      "lam": 1000.0
+    }
+  },
+  "timing": {
+    "latency_s": 0.016675710096023977,
+    "latency basis": "median plan time at the push default on 12 threads. The sweep rounds it to 2 ms ticks.",
+    "cpu_count": 12,
+    "CPU usage before the runs (top)": "CPU usage: 6.12% user, 3.62% sys, 90.25% idle ",
+    "CPU usage after the runs (top)": "CPU usage: 8.46% user, 6.4% sys, 85.49% idle ",
+    "load average before (1, 5, 15 min)": [
+      3.86962890625,
+      6.9716796875,
+      16.09814453125
+    ],
+    "load average after (1, 5, 15 min)": [
+      3.63037109375,
+      6.62060546875,
+      15.654296875
+    ],
+    "runs for each thread count": 9,
+    "configs": {
+      "push default": {
+        "what": "one Mppi.plan, K=256, horizon 0.2 s (H=10), 1 update, in ms",
+        "ms": {
+          "1 threads": {
+            "plan": {
+              "median": 108.79467497579753,
+              "min": 107.19918203540146,
+              "max": 110.55854195728898,
+              "runs": [
+                110.00479198992252,
+                108.98800694849342,
+                109.02582295238972,
+                107.674929080531,
+                108.79467497579753,
+                110.55854195728898,
+                107.26093198172748,
+                107.19918203540146,
+                108.33456995896995
+              ]
+            },
+            "rollout": {
+              "median": 107.39221994299442,
+              "min": 106.30715801380575,
+              "max": 114.64811803307384,
+              "runs": [
+                114.64811803307384,
+                106.3870539655909,
+                106.96023900527507,
+                109.61851093452424,
+                109.16351701598614,
+                107.79801907483488,
+                106.30715801380575,
+                107.39221994299442,
+                107.05411504022777
+              ]
+            }
+          },
+          "12 threads": {
+            "plan": {
+              "median": 16.675710096023977,
+              "min": 15.619773068465292,
+              "max": 19.495122018270195,
+              "runs": [
+                18.92737695015967,
+                17.682165023870766,
+                16.675710096023977,
+                17.50812795944512,
+                19.495122018270195,
+                16.171820927411318,
+                15.990354004316032,
+                16.284637968055904,
+                15.619773068465292
+              ]
+            },
+            "rollout": {
+              "median": 16.129366005770862,
+              "min": 15.444003976881504,
+              "max": 18.610541941598058,
+              "runs": [
+                16.759244026616216,
+                15.498579014092684,
+                16.129366005770862,
+                17.072467016987503,
+                18.610541941598058,
+                15.663134981878102,
+                16.552787041291595,
+                15.777544002048671,
+                15.444003976881504
+              ]
+            }
+          }
+        }
+      },
+      "swing-up default": {
+        "what": "one Mppi.plan, K=256, horizon 1.5 s (H=75), 1 update, in ms",
+        "ms": {
+          "1 threads": {
+            "plan": {
+              "median": 808.3415370201692,
+              "min": 804.3516359757632,
+              "max": 967.0111159794033,
+              "runs": [
+                967.0111159794033,
+                824.2418229347095,
+                828.7057420238853,
+                806.1464499915019,
+                804.3516359757632,
+                808.3330319495872,
+                805.5196179775521,
+                813.9516040682793,
+                808.3415370201692
+              ]
+            },
+            "rollout": {
+              "median": 806.9444679422304,
+              "min": 797.8598159970716,
+              "max": 904.2394169373438,
+              "runs": [
+                904.2394169373438,
+                814.38620807603,
+                843.0908699519932,
+                806.9444679422304,
+                809.5954729942605,
+                799.1894599981606,
+                802.4592200526968,
+                801.3858610065654,
+                797.8598159970716
+              ]
+            }
+          },
+          "12 threads": {
+            "plan": {
+              "median": 118.41201595962048,
+              "min": 113.87131398078054,
+              "max": 184.75191900506616,
+              "runs": [
+                184.75191900506616,
+                116.4769270690158,
+                118.59729001298547,
+                117.13193194009364,
+                113.87131398078054,
+                116.09188199508935,
+                119.43491792771965,
+                118.41201595962048,
+                127.37734499387443
+              ]
+            },
+            "rollout": {
+              "median": 116.8496219906956,
+              "min": 113.8246840564534,
+              "max": 175.18690309952945,
+              "runs": [
+                175.18690309952945,
+                116.8496219906956,
+                114.24468900077045,
+                113.8246840564534,
+                125.10672502685338,
+                115.79528998117894,
+                136.32991502527148,
+                116.12590402364731,
+                126.01377698592842
+              ]
+            }
+          }
+        }
+      }
+    }
+  },
+  "LQR check, relative gap of the first action to -K_c z0, latency 0 (compute not charged), sigma 0.3, lam 0.009, 60 updates, 3 states": {
+    "horizon 10 steps": {
+      "K=64": [
+        0.017350068577462126,
+        0.047814696065609605,
+        0.008566313745464528
+      ],
+      "K=256": [
+        0.0477647562319492,
+        0.003967022141558484,
+        0.010772390454522695
+      ],
+      "K=1024": [
+        0.00035407290284483425,
+        0.0025020668500857148,
+        0.007553565794351451
+      ],
+      "K=4096": [
+        0.006218161211514808,
+        0.0022570429983652524,
+        0.0010437428220425999
+      ]
+    },
+    "horizon 75 steps": {
+      "K=64": [
+        1.1588019743154172,
+        0.5723494817225535,
+        1.248790381643179
+      ],
+      "K=256": [
+        0.6153115551111856,
+        0.40970396678318727,
+        0.8148568611874951
+      ],
+      "K=1024": [
+        0.38670327005571964,
+        0.41923733017066517,
+        0.32030740933947316
+      ],
+      "K=4096": [
+        0.2570035588724123,
+        0.543610717858853,
+        0.424712560766185
+      ]
+    }
+  },
+  "LQR at 2 ms, push limit, LQR rule (N s), per seed, quoted from cartpole_lqr/result.json": [
+    0.8827,
+    0.8828,
+    0.8829,
+    0.8831,
+    0.8826
+  ],
+  "LQR at 20 ms, push limit, LQR rule (N s), per seed": [
+    0.83984375,
+    0.84765625,
+    0.8359375,
+    0.83984375,
+    0.8359375
+  ],
+  "LQR at 20 ms, push limit, rail only (N s), per seed": [
+    0.83984375,
+    0.84765625,
+    0.8359375,
+    0.83984375,
+    0.8359375
+  ],
+  "MPPI push rows": {
+    "push: K=256, horizon 0.2 s, sigma 6 N, lam 10, latency 0 (compute not charged)": {
+      "push limit, LQR rule, latency 0 (compute not charged) (N s), per seed": [
+        0.8671875,
+        0.87109375,
+        0.84765625,
+        0.86328125,
+        0.84375
+      ],
+      "push limit, LQR rule, latency 0 (compute not charged) (N s), median": 0.86328125,
+      "push limit, LQR rule, latency 0 (compute not charged), bisection hit the bracket top (no failure), per seed": [
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "push limit, rail only, latency 0 (compute not charged) (N s), per seed": [
+        3.99609375,
+        3.99609375,
+        3.99609375,
+        3.99609375,
+        3.99609375
+      ],
+      "push limit, rail only, latency 0 (compute not charged) (N s), median": 3.99609375,
+      "push limit, rail only, latency 0 (compute not charged), bisection hit the bracket top (no failure), per seed": [
+        true,
+        true,
+        true,
+        true,
+        true
+      ]
+    },
+    "push: K=64, horizon 0.2 s, sigma 6 N, lam 10, latency 0 (compute not charged)": {
+      "push limit, LQR rule, latency 0 (compute not charged) (N s), per seed": [
+        0.859375,
+        0.80859375,
+        0.82421875,
+        0.8828125,
+        0.84765625
+      ],
+      "push limit, LQR rule, latency 0 (compute not charged) (N s), median": 0.84765625,
+      "push limit, LQR rule, latency 0 (compute not charged), bisection hit the bracket top (no failure), per seed": [
+        false,
+        false,
+        false,
+        false,
+        false
+      ]
+    },
+    "push: K=1024, horizon 0.2 s, sigma 6 N, lam 10, latency 0 (compute not charged)": {
+      "push limit, LQR rule, latency 0 (compute not charged) (N s), per seed": [
+        0.90234375,
+        0.828125,
+        0.8828125,
+        0.87109375,
+        0.87890625
+      ],
+      "push limit, LQR rule, latency 0 (compute not charged) (N s), median": 0.87890625,
+      "push limit, LQR rule, latency 0 (compute not charged), bisection hit the bracket top (no failure), per seed": [
+        false,
+        false,
+        false,
+        false,
+        false
+      ]
+    },
+    "push: K=256, horizon 0.1 s, sigma 6 N, lam 10, latency 0 (compute not charged)": {
+      "push limit, LQR rule, latency 0 (compute not charged) (N s), per seed": [
+        0.59375,
+        0.58203125,
+        0.58203125,
+        0.5859375,
+        0.578125
+      ],
+      "push limit, LQR rule, latency 0 (compute not charged) (N s), median": 0.58203125,
+      "push limit, LQR rule, latency 0 (compute not charged), bisection hit the bracket top (no failure), per seed": [
+        false,
+        false,
+        false,
+        false,
+        false
+      ]
+    },
+    "push: K=256, horizon 0.5 s, sigma 6 N, lam 10, latency 0 (compute not charged)": {
+      "push limit, LQR rule, latency 0 (compute not charged) (N s), per seed": [
+        0.83203125,
+        0.8125,
+        0.8359375,
+        0.86328125,
+        0.796875
+      ],
+      "push limit, LQR rule, latency 0 (compute not charged) (N s), median": 0.83203125,
+      "push limit, LQR rule, latency 0 (compute not charged), bisection hit the bracket top (no failure), per seed": [
+        false,
+        false,
+        false,
+        false,
+        false
+      ]
+    },
+    "push: K=256, horizon 1 s, sigma 6 N, lam 10, latency 0 (compute not charged)": {
+      "push limit, LQR rule, latency 0 (compute not charged) (N s), per seed": [
+        0.53125,
+        0.21484375,
+        0.625,
+        0.43359375,
+        0.5234375
+      ],
+      "push limit, LQR rule, latency 0 (compute not charged) (N s), median": 0.5234375,
+      "push limit, LQR rule, latency 0 (compute not charged), bisection hit the bracket top (no failure), per seed": [
+        false,
+        false,
+        false,
+        false,
+        false
+      ]
+    },
+    "push: K=256, horizon 0.2 s, sigma 6 N, lam 3, latency 0 (compute not charged)": {
+      "push limit, LQR rule, latency 0 (compute not charged) (N s), per seed": [
+        0.83984375,
+        0.859375,
+        0.828125,
+        0.8359375,
+        0.8203125
+      ],
+      "push limit, LQR rule, latency 0 (compute not charged) (N s), median": 0.8359375,
+      "push limit, LQR rule, latency 0 (compute not charged), bisection hit the bracket top (no failure), per seed": [
+        false,
+        false,
+        false,
+        false,
+        false
+      ]
+    },
+    "push: K=256, horizon 0.2 s, sigma 6 N, lam 30, latency 0 (compute not charged)": {
+      "push limit, LQR rule, latency 0 (compute not charged) (N s), per seed": [
+        0.765625,
+        0.75,
+        0.75,
+        0.75390625,
+        0.75
+      ],
+      "push limit, LQR rule, latency 0 (compute not charged) (N s), median": 0.75,
+      "push limit, LQR rule, latency 0 (compute not charged), bisection hit the bracket top (no failure), per seed": [
+        false,
+        false,
+        false,
+        false,
+        false
+      ]
+    },
+    "push: K=256, horizon 0.2 s, sigma 6 N, lam 10, latency 20 ms": {
+      "push limit, LQR rule, latency 20 ms (N s), per seed": [
+        0.703125,
+        0.703125,
+        0.69140625,
+        0.7109375,
+        0.68359375
+      ],
+      "push limit, LQR rule, latency 20 ms (N s), median": 0.703125,
+      "push limit, LQR rule, latency 20 ms, bisection hit the bracket top (no failure), per seed": [
+        false,
+        false,
+        false,
+        false,
+        false
+      ]
+    },
+    "push: K=256, horizon 0.2 s, sigma 6 N, lam 10, latency 60 ms": {
+      "push limit, LQR rule, latency 60 ms (N s), per seed": [
+        0.4453125,
+        0.41796875,
+        0.44140625,
+        0.45703125,
+        0.0
+      ],
+      "push limit, LQR rule, latency 60 ms (N s), median": 0.44140625,
+      "push limit, LQR rule, latency 60 ms, bisection hit the bracket top (no failure), per seed": [
+        false,
+        false,
+        false,
+        false,
+        false
+      ]
+    },
+    "push: K=256, horizon 0.2 s, sigma 6 N, lam 10, latency 17 ms (measured)": {
+      "push limit, LQR rule, latency 17 ms (measured) (N s), per seed": [
+        0.72265625,
+        0.7265625,
+        0.71484375,
+        0.734375,
+        0.70703125
+      ],
+      "push limit, LQR rule, latency 17 ms (measured) (N s), median": 0.72265625,
+      "push limit, LQR rule, latency 17 ms (measured), bisection hit the bracket top (no failure), per seed": [
+        false,
+        false,
+        false,
+        false,
+        false
+      ]
+    }
+  },
+  "MPPI swing-up rows": {
+    "swing-up: K=256, horizon 1.5 s, sigma 12 N, lam 1e+03, latency 0 (compute not charged)": {
+      "swing-up successes, latency 0 (compute not charged), of 50 start states": 49
+    },
+    "swing-up: K=64, horizon 1.5 s, sigma 12 N, lam 1e+03, latency 0 (compute not charged)": {
+      "swing-up successes, latency 0 (compute not charged), of 10 start states": 4
+    },
+    "swing-up: K=1024, horizon 1.5 s, sigma 12 N, lam 1e+03, latency 0 (compute not charged)": {
+      "swing-up successes, latency 0 (compute not charged), of 10 start states": 10
+    },
+    "swing-up: K=256, horizon 0.5 s, sigma 12 N, lam 1e+03, latency 0 (compute not charged)": {
+      "swing-up successes, latency 0 (compute not charged), of 10 start states": 7
+    },
+    "swing-up: K=256, horizon 1 s, sigma 12 N, lam 1e+03, latency 0 (compute not charged)": {
+      "swing-up successes, latency 0 (compute not charged), of 10 start states": 0
+    },
+    "swing-up: K=256, horizon 3 s, sigma 12 N, lam 1e+03, latency 0 (compute not charged)": {
+      "swing-up successes, latency 0 (compute not charged), of 10 start states": 6
+    },
+    "swing-up: K=256, horizon 1.5 s, sigma 12 N, lam 300, latency 0 (compute not charged)": {
+      "swing-up successes, latency 0 (compute not charged), of 10 start states": 1
+    },
+    "swing-up: K=256, horizon 1.5 s, sigma 12 N, lam 3e+03, latency 0 (compute not charged)": {
+      "swing-up successes, latency 0 (compute not charged), of 10 start states": 0
+    }
+  },
+  "sweep membership": {
+    "push": {
+      "default": [
+        "push: K=256, horizon 0.2 s, sigma 6 N, lam 10, latency 0 (compute not charged)"
+      ],
+      "samples": [
+        "push: K=64, horizon 0.2 s, sigma 6 N, lam 10, latency 0 (compute not charged)",
+        "push: K=1024, horizon 0.2 s, sigma 6 N, lam 10, latency 0 (compute not charged)"
+      ],
+      "horizon": [
+        "push: K=256, horizon 0.1 s, sigma 6 N, lam 10, latency 0 (compute not charged)",
+        "push: K=256, horizon 0.5 s, sigma 6 N, lam 10, latency 0 (compute not charged)",
+        "push: K=256, horizon 1 s, sigma 6 N, lam 10, latency 0 (compute not charged)"
+      ],
+      "lam": [
+        "push: K=256, horizon 0.2 s, sigma 6 N, lam 3, latency 0 (compute not charged)",
+        "push: K=256, horizon 0.2 s, sigma 6 N, lam 30, latency 0 (compute not charged)"
+      ],
+      "latency": [
+        "push: K=256, horizon 0.2 s, sigma 6 N, lam 10, latency 20 ms",
+        "push: K=256, horizon 0.2 s, sigma 6 N, lam 10, latency 60 ms",
+        "push: K=256, horizon 0.2 s, sigma 6 N, lam 10, latency 17 ms (measured)"
+      ]
+    },
+    "swing-up": {
+      "default": [
+        "swing-up: K=256, horizon 1.5 s, sigma 12 N, lam 1e+03, latency 0 (compute not charged)"
+      ],
+      "samples": [
+        "swing-up: K=64, horizon 1.5 s, sigma 12 N, lam 1e+03, latency 0 (compute not charged)",
+        "swing-up: K=1024, horizon 1.5 s, sigma 12 N, lam 1e+03, latency 0 (compute not charged)"
+      ],
+      "horizon": [
+        "swing-up: K=256, horizon 0.5 s, sigma 12 N, lam 1e+03, latency 0 (compute not charged)",
+        "swing-up: K=256, horizon 1 s, sigma 12 N, lam 1e+03, latency 0 (compute not charged)",
+        "swing-up: K=256, horizon 3 s, sigma 12 N, lam 1e+03, latency 0 (compute not charged)"
+      ],
+      "lam": [
+        "swing-up: K=256, horizon 1.5 s, sigma 12 N, lam 300, latency 0 (compute not charged)",
+        "swing-up: K=256, horizon 1.5 s, sigma 12 N, lam 3e+03, latency 0 (compute not charged)"
+      ]
+    }
+  }
+}

@@ -1,6 +1,6 @@
 # Cart-pole MPPI on the true dynamics: the oracle
 
-Plan: [WM-1](../../docs/world-model-plan.md). Run: `uv run --extra dev --extra viz python experiments/cartpole_mppi/run.py`. Numbers: `result.json`. The full run needs about 17 CPU-hours. On this laptop (6 cores, 12 threads, Intel i7-9750H) that is about 2.5 h of wall time with the default 12 workers, and about 3.4 h with 5 busy cores. That is an estimate from measured plan times, not a run. See Run cost below. Finished jobs go to `runs/cartpole_mppi/`, so an interrupted run resumes. `--quick` proves the script end to end in under 1 min (23 s on this laptop) and writes to `runs/cartpole_mppi_quick/`.
+Plan: [WM-1](../../docs/world-model-plan.md). Run: `uv run --extra dev --extra viz python experiments/cartpole_mppi/run.py`. Numbers: `result.json`. The full run needs about 17 CPU-hours. On this laptop (6 cores, 12 threads, Intel i7-9750H) that is about 2.5 h of wall time with the default 12 workers, and about 3.4 h with 5 busy cores. That was an estimate from measured plan times. The real full run took 3.0 h on 12 workers. See Run cost below. Finished jobs go to `runs/cartpole_mppi/`, so an interrupted run resumes. `--quick` proves the script end to end in under 1 min (23 s on this laptop) and writes to `runs/cartpole_mppi_quick/`.
 
 This is the oracle for the world-model track. The planner uses the true MuJoCo dynamics. Later PRs swap those dynamics for a learned latent model. The planner code does not change.
 
@@ -11,7 +11,7 @@ This is the oracle for the world-model track. The planner uses the true MuJoCo d
 - Defaults. There are two, one for each task. Both use K = 256 samples, latency 0 and 1 update for each plan. The planner seed is 1000 plus the episode seed, so it does not share a random stream with the sensor noise.
   - Push default: horizon 0.2 s (H = 10), σ = 6 N, λ = 10. It serves both push rules, the push sweeps and the latency sweep.
   - Swing-up default: horizon 1.5 s (H = 75), σ = 12 N, λ = 1000. It serves the swing-up rows and the swing-up sweeps.
-  - Why two. The worker probe below chose one pair for both tasks. That pair swings up, but it does not hold a push. The worker probe found no pair that did both at a 1.5 s horizon. The operator probe below tested pushes only, and it found a setting that holds a push of 0.8 N·s. I infer, but did not test, that a 0.2 s horizon cannot swing the pole up. Both choices came from probes that ran after the prediction commit and before any sweep.
+  - Why two. The worker probe below chose one pair for both tasks. That pair swings up, but it does not hold a push. The worker probe found no pair that did both at a 1.5 s horizon. The operator probe below tested pushes only, and it found a setting that holds a push of 0.8 N·s. Before the full run I inferred, but did not test, that a 0.2 s horizon cannot swing the pole up. That inference was wrong. See Result, item 6. Both choices came from probes that ran after the prediction commit and before any sweep.
   - Caveat for the push default. The operator probe used seeds 0 and 1 and 5 settings. Push seeds 0 to 4 of the sweeps include those two seeds. So the push default was chosen on 2 of its own 5 evaluation seeds, and its sweep rows are not a clean test of the choice.
 - Probe: `run.py --probe` ran after the prediction commit and before any sweep. It chose σ = 12 N and λ = 1000. Stage 1 ran swing-ups from the exact hang and pushes of 0.8 N·s. It tried σ in {3, 6, 12} N and λ in {30, 100, 300, 1000}, on seeds 1000 to 1002. No pair recovered from the 0.8 N·s push. So stage 2 added pushes of 0.1 and 0.3 N·s on the same pairs and seeds. The score is the swing-up successes plus the pushes that left the pole up, with a tie going to the lower RMS tilt. The chosen pair scored 6 of 9: 3 of 3 swing-ups and 3 of 6 pushes. No pair did both well. At σ = 12 N and λ = 300, 5 of 6 pushes left the pole up, but 0 of 3 swing-ups passed. The table is in `probe.json`. The probe seeds are not evaluation seeds.
 - Probe record. Before the probe, one plan from the hang showed the cost spread of the samples, and three manual swing-ups (seed 1000, 12 threads) tried (σ, λ) = (6, 30), (6, 3) and (12, 300). The pole reached |θ| < 0.1 at 1.6 to 2.3 s in all three. None met the hold rule: the last second had |θ| up to 0.07 to 0.24 rad and |θ̇| up to 0.76 to 1.31 rad/s. The grid changed three times before the probe ran: once after the cost spread and twice after the manual swing-ups. I added stage 2 after stage 1 showed no signal on pushes. After the probe, a manual check at the chosen pair (6 s, seeds 1000 and 1001) showed these facts. With no push, the final |θ| was 0.055 and 0.043 rad, against the 0.05 rad limit of "recovered". A push of 0.3 N·s made the pole fall on both seeds, and so did 0.6 and 0.8 N·s. So the push limit at this pair, the swing-up default, is probably far below the LQR's, and the prediction of 1.0 to 1.2 N·s will probably fail. The prediction stays as written.
@@ -93,4 +93,76 @@ So the dynamics shape is a whole-horizon rollout, not a call for each step.
 
 ## Result
 
+![limits](limits.png)
+
+The full run took 3 h on 12 workers and ended with exit 0. `diagnose.py` ran after it. It replays the weak rows and records how each one fails (`diagnose.json`).
+
+Read the latency label on each MPPI number:
+
+- "Latency 0 (compute not charged)" means that the action applies at once. The plan time does not count.
+- Only the push latency rows charge a delay. The measured row uses 16.7 ms, the 12-thread median plan time of the push default, rounded to 16 ms. The median plan fits in the 20 ms period (the slowest of 9 runs took 19.5 ms), so this row is the only real-time MPPI number on this laptop. On 1 thread the same plan takes 109 ms.
+- No swing-up number charges compute. A swing-up plan takes 118 ms on 12 threads, against a 20 ms period. So no swing-up number is a real-time result.
+- The LQR rows charge no delay. The LQR needs microseconds.
+
+| Quantity | Result | Claude's prediction | Verdict |
+|---|---|---|---|
+| LQR check, 10 steps, K = 4096, gap of the first action to -K_c z0, latency 0 (compute not charged) | 0.10% to 0.62% (3 states) | below 2% | holds |
+| LQR check, 10 steps, median gap at K = 64, 256, 1024, 4096 | 1.7%, 1.1%, 0.25%, 0.23% | falls as 1/√K | not shown. The gap does not fall from 1024 to 4096, and 3 states are too few |
+| LQR check, 75 steps, K = 4096 | 26% to 54% | below 2% | fails, as the limits note before the run said |
+| Push limit, LQR rule, push default, latency 0 (compute not charged) | 0.844 to 0.871 N·s, median 0.863 | 1.0 to 1.2 N·s | fails |
+| Push limit, LQR rule, LQR at 20 ms | 0.836 to 0.848 N·s, median 0.840 | about 0.80 N·s | 5% above the prediction |
+| Push limit, rail only, push default, latency 0 (compute not charged) | no failure up to the 4 N·s bracket top, but not a limit (item 4) | about 2 N·s | no limit exists to score |
+| Swing-up, swing-up default, latency 0 (compute not charged) | 49 of 50 start states | 45 of 50 | holds |
+| Push limit, LQR rule, push default, measured plan time as latency (16 ms) | 0.707 to 0.734 N·s, median 0.723 | below 0.3 N·s, written against 125 ms | not tested as written. No row ran at 125 ms |
+
+The author gave no prediction. The 2 ms LQR of `cartpole_lqr` holds 0.883 N·s on the same seeds.
+
+1. **MPPI is about equal to the LQR at the same period.** At latency 0 (compute not charged), MPPI beats the 20 ms LQR on all 5 seeds, by 0.008 to 0.027 N·s (1% to 3%). The bisection step is 0.004 N·s. MPPI stays below the 2 ms LQR on all 5 seeds. Call it about equal to the 20 ms LQR, not better. The K = 1024 row has seed 1 at 0.828 N·s, below the LQR, so the gap is inside the spread of the planner seeds. Also, the push default was chosen on seeds 0 and 1 of its own 5 seeds (Setup). With the measured plan time as latency, MPPI falls to 0.723 N·s, 14% below the 20 ms LQR.
+2. **Push sweeps**, LQR rule, median of 5 seeds in N·s. Each row changes one factor of the push default. All rows are latency 0 (compute not charged), except the latency rows.
+   - K = 64, 256, 1024: 0.848, 0.863, 0.879.
+   - Horizon 0.1, 0.2, 0.5, 1.0 s: 0.582, 0.863, 0.832, 0.523.
+   - λ = 3, 10, 30: 0.836, 0.863, 0.750.
+   - Latency 0, 16 (measured), 20, 60 ms: 0.863, 0.723, 0.703, 0.441.
+3. **Most push limits measure a fall.** `diagnose.py` did not replay the K = 64, K = 1024 and λ = 3 rows. It ran each seed with no push and one bisection step above its limit. With no push, every seed of these rows ended recovered. One step above the limit, the pole fell past π/2 on every seed: the push default, horizon 0.1 s and 0.5 s, λ = 30, latency 20 ms and the measured latency. Two rows measure something else:
+   - Latency 60 ms, seed 4: the limit of 0 is not a fall. With no push, the pole stays up but ends at -0.061 rad, outside the 0.05 rad band of "recovered". The other 4 seeds fall above their limits, at 0.42 to 0.46 N·s.
+   - Horizon 1.0 s: the hold oscillates. With no push, the last second has |θ| up to 0.075 to 0.12 rad and |θ̇| up to 1.0 to 1.25 rad/s. Seed 3 fails "recovered" with no push at all. One step above the limit, 4 of 5 seeds stay up and end 0.08 to 0.18 rad off upright. So this row measures where an oscillation is at the last sample. It is not a push limit.
+4. **Rail-only recovery is not monotone in the push.** The bisection reports no failure up to 4 N·s on all 5 seeds, but it probed only 2 N·s and above. `diagnose.py` ran 1.0, 1.5, 2.0 and 4.0 N·s on seeds 0 to 2:
+   - At 1.5, 2.0 and 4.0 N·s, MPPI lets the pole go over, swings it up again and passes the swing-up hold test on all 3 seeds. The pole turns once, and twice at 4 N·s.
+   - At 1.0 N·s it fails on 2 of 3 seeds. On seed 2 the cart left the rail at 4.35 s. On seed 0 the pole still spins at 6 s.
+   - Seed 1 at 1.0 N·s passes "recovered", but in its last second the pole still swings through the bottom (|θ| up to 3.14 rad). The end test sees only the last sample.
+
+   So the rail-only number is not a limit, and the bisection does not apply to this rule.
+5. **The swing-up default is a tuned point.** Swing-up rows, latency 0 (compute not charged), 10 start states each:
+   - K = 64, 256 (50 start states), 1024: 4, 49 of 50, 10.
+   - Horizon 0.5, 1.0, 1.5 (50 start states), 3.0 s: 7, 0, 49 of 50, 6.
+   - λ = 300, 1000 (50 start states), 3000: 1, 49 of 50, 0.
+
+   The probe chose σ and λ at this point, on other seeds. Every row that moves one factor does worse, except K = 1024. `diagnose.py` replayed up to 3 failed seeds of each row. "Passed upright" below means that |θ| fell below 0.1 rad at some sample, so a pole that spins through the top counts.
+   - The pole passed upright, then failed the 1 s hold test near upright: the one default failure (seed 21, |θ̇| up to 0.56 rad/s), K = 64 (3 of 3), horizon 0.5 s (2 of 3) and λ = 300 (3 of 3). The hold test needs |θ| < 0.1 rad and |θ̇| < 0.5 rad/s for the whole last second.
+   - The pole never passed upright in 6 s: λ = 3000 (3 of 3) and horizon 1.0 s (2 of 3). The third 1.0 s seed passed upright at 5.75 s.
+   - Horizon 3.0 s: two seeds spin at the end (|θ| up to 2.9 and 3.1 rad in the last second), and one holds at 0.17 rad. The third 0.5 s seed also still swings in the last second (|θ| up to 0.89 rad).
+
+   I did not find why 1.0 s fails where 0.5 s and 1.5 s mostly pass. The cost is a sum over the horizon, so one λ weighs a different cost spread at each horizon. That is a guess, not a test.
+6. **The push default also swings up.** `diagnose.py` ran a swing-up with the push default (0.2 s, σ = 6 N, λ = 10) on seeds 0 to 2. All 3 passed the hold test, upright at 1.9 to 3.1 s. That is 3 seeds, not 50. It contradicts the Setup inference that a 0.2 s horizon cannot swing up. Two caveats:
+   - The cart came close to the 3 m rail: 2.76 m on seed 0 and 2.96 m on seed 1.
+   - These swing-ups charge no latency. Its plan takes 16.7 ms, so a real-time swing-up looks possible, but no run tested it.
+
+   So one setting may serve both tasks. Which default the oracle uses in WM-4 is an open decision.
+7. **Plot defect.** In `limits.png` the legend covers the measured-latency row. Its value is in the table above. A fix to the plot code changes the hash of `run.py` and drops the job cache, so the fix waits for the next change to `run.py`.
+
 ## Outside proof
+
+- **Second implementation.** `K_c` matches `python-control` to 1.8e-15, and `P` matches exactly. The Riccati residual is 2.7e-13.
+- **The linear model is the oracle near upright.** Ten MuJoCo steps from z = 1e-3 with u = 0.1 N match `A_c z + B_c u` to 8.2e-7 of its size. So the LQR check compares MPPI with the true optimum of the plant it plans on.
+- **The oracle is the plant.** The oracle equals a manual `mj_step` loop with a zero-order hold, bitwise. 1 thread and 12 threads give bitwise equal states (`tests/test_mppi.py`).
+- **The planner alone.** On the exact linear model in NumPy, MPPI lands within 3% of `-K_c z0`. The worst of 10 seeds is 0.94% (`tests/test_mppi.py`).
+- **Ordering of the baselines.** The 20 ms LQR (0.840 N·s) holds less than the 2 ms LQR (0.883 N·s), as expected for a slower loop. MPPI at 20 ms falls between them.
+- **The gap against λ.** The plan asked for the LQR-check gap against K and λ. The check ran against K and the horizon at one λ (0.009). No λ sweep of the gap ran.
+- **Failure modes.** `diagnose.py` replays one step above each push limit and records the failure. Items 3 to 5 above quote it.
+- **Video.** `swing_up.mp4` is the swing-up default on seed 0. `push_at_limit.mp4` is the push default at 95% of the seed 0 limit, latency 0 (compute not charged).
+
+## Surprise
+
+1. **A 1 N·s push is harder than a 4 N·s push** under the rail-only rule. My guess, not tested: a large push throws the pole round once, and MPPI catches it on the way up. A push that just tips the pole over leaves it low, and MPPI must pump it up again within the rail.
+2. **One update with 256 samples and a 0.2 s horizon matches the LQR** on pushes, within 3%, at the same period.
+3. **The end test of "recovered" is weak.** It passes a pole that still swings through the bottom, and it fails a pole that holds at 0.06 rad. The hold test of the swing-up looks at the whole last second. WM-4 compares a learned model with this oracle, so it should score push recovery with a hold test over a window. The rows of this run keep the rule that the prediction named.
