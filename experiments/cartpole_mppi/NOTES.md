@@ -1,6 +1,6 @@
 # Cart-pole MPPI on the true dynamics: the oracle
 
-Plan: [WM-1](../../docs/world-model-plan.md). Run: `uv run --extra dev --extra viz python experiments/cartpole_mppi/run.py`. Numbers: `result.json`.
+Plan: [WM-1](../../docs/world-model-plan.md). Run: `uv run --extra dev --extra viz python experiments/cartpole_mppi/run.py`. Numbers: `result.json`. The full run needs about 11 h on a 6-core laptop (an estimate, not a run). Finished jobs go to `runs/cartpole_mppi/`, so an interrupted run resumes. `--quick` proves the script end to end in about 1 min and writes to `runs/cartpole_mppi_quick/`.
 
 This is the oracle for the world-model track. The planner uses the true MuJoCo dynamics. Later PRs swap those dynamics for a learned latent model. The planner code does not change.
 
@@ -8,11 +8,16 @@ This is the oracle for the world-model track. The planner uses the true MuJoCo d
 
 - Plant: `robots/cartpole/cartpole.xml`. Force limit ±20 N. Physics step 2 ms.
 - Planner: `robot_pg.planning.Mppi` with `Oracle`. The oracle holds each control for 10 physics steps, so `control_dt` is 20 ms. One `mujoco.rollout` call plays the whole horizon.
-- Defaults: K = 256 samples, horizon 1.5 s (H = 75 control steps), 1 update for each plan. σ and λ come from a short probe on the nominal start. The probe runs after this prediction. Its choice goes in this file.
-- Cost, in the experiment and not in the library. Let `e = [x, 2 sin(wrap(θ)/2), ẋ, θ̇]`. The wrap puts θ in (-π, π], so a pole at 2π counts as upright. Near upright, `e` matches the state to second order.
+- Defaults: K = 256 samples, horizon 1.5 s (H = 75 control steps), 1 update for each plan. The planner seed is 1000 plus the episode seed, so it does not share a random stream with the sensor noise.
+- Probe: `run.py --probe` ran after the prediction commit and before any sweep. It chose σ = 12 N and λ = 1000. Stage 1 ran swing-ups from the exact hang and pushes of 0.8 N·s. It tried σ in {3, 6, 12} N and λ in {30, 100, 300, 1000}, on seeds 1000 to 1002. No pair recovered from the 0.8 N·s push. So stage 2 added pushes of 0.1 and 0.3 N·s on the same pairs and seeds. The score is the swing-up successes plus the pushes that left the pole up, with a tie going to the lower RMS tilt. The chosen pair scored 6 of 9: 3 of 3 swing-ups and 3 of 6 pushes. No pair did both well. At σ = 12 N and λ = 300, 5 of 6 pushes left the pole up, but 0 of 3 swing-ups passed. The table is in `probe.json`. The probe seeds are not evaluation seeds.
+- Probe record. Before the probe, one plan from the hang showed the cost spread of the samples, and three manual swing-ups (seed 1000, 12 threads) tried (σ, λ) = (6, 30), (6, 3) and (12, 300). The pole reached |θ| < 0.1 at 1.6 to 2.3 s in all three. None met the hold rule: the last second had |θ| up to 0.07 to 0.24 rad and |θ̇| up to 0.76 to 1.31 rad/s. The grid changed three times before the probe ran: once after the cost spread and twice after the manual swing-ups. I added stage 2 after stage 1 showed no signal on pushes. After the probe, a manual check at the chosen pair (6 s, seeds 1000 and 1001) showed these facts. With no push, the final |θ| was 0.055 and 0.043 rad, against the 0.05 rad limit of "recovered". A push of 0.3 N·s made the pole fall on both seeds, and so did 0.6 and 0.8 N·s. So the push limit at this default is probably far below the LQR's, and the prediction of 1.0 to 1.2 N·s will probably fail. The prediction stays as written.
+- Why the hold is rough, measured in a 3 s upright run (seed 1000, 1 thread). The effective sample size of the weights, (Σw)²/Σw², had a median of 1.3 of 256 at σ = 3 and λ = 30. It was 2.3 at λ = 100, and 2.2 at σ = 1 and λ = 10. So a plan is close to its one best sample. The control stays noisy. Plain MPPI has no filter to smooth it, and the brief rules out a filter.
+- Cost, in the experiment and not in the library. Let `e = [x, 2 sin(wrap(θ)/2), ẋ, θ̇]`. `2 sin(θ/2)` alone has period 4π, so it flips the sign of the error at 2π. The code wraps θ to (-π, π] first. A pole at 2π then counts as upright, and the cross terms of `P` keep their sign. Near upright, `e` matches the state to second order.
   - Stage: `eᵀQe` on steps 1 to H-1 and `uᵀRu` on all H controls.
   - Terminal: `e_Hᵀ P e_H` on step H.
   - Rail: a large weight times `max(0, |x| - 2.5)²` on every step.
+- LQR check settings. The check uses its own σ = 0.3 N and λ = 0.009, with 60 updates at a frozen state. At K = 4096 each update is one `rollout` call. The defaults suit swing-up. They are too coarse for a gap of a few percent. The check runs at horizons of 10 and 75 steps, with K in {64, 256, 1024, 4096} and 3 small states. The short horizon shows the error of the pipeline. The long horizon adds the sampling error of 75 action dimensions.
+- Limits of the check, known before the run. A NumPy run on the linear problem at σ = 0.3 N gave mean gaps of 25% to 96% at 75 steps for K from 4096 down to 256. The 75 action dimensions make the sampling error large. More updates did not remove it. So the 75-step rows will probably miss the 2% prediction, and they are not at a fixed point. The 10-step rows test the pipeline. Read them as the score of the prediction only with this note.
 - LQR check. `A_c = A^10` and `B_c = Σ A^i B` come from `lab.linearize`, with i from 0 to 9. Q = diag(1, 10, 0.1, 0.1) and R = 0.01 for each control step. `P` solves the discrete Riccati equation for `(A_c, B_c)`, and `K_c` is its gain. With this stage and terminal split, the exact optimum of the linear problem is `u0 = -K_c z0` for any H.
 - Push: a 0.1 s force on the pole, with the same sign and start time as `cartpole_lqr` (`draw(seed)`). 6 s episodes. Same sensor noise as `cartpole_lqr`. 5 seeds.
 - Failure rules, each with the angle wrapped:
@@ -22,7 +27,9 @@ This is the oracle for the world-model track. The planner uses the true MuJoCo d
 - Swing-up: the pole starts hanging, at π plus the `draw` offset. 6 s. Success: for the whole last 1 s, |θ| < 0.1 rad and |θ̇| < 0.5 rad/s, with the cart inside ±3 m. 50 start states, seeds 0 to 49.
 - Baselines on the same seeds. The 2 ms LQR comes from `cartpole_lqr/result.json` and does not run again. A new LQR with `K_c` runs every 20 ms.
 - Latency. The main rows use latency 0. They say "compute not charged". One sweep uses latencies 0, 20 and 60 ms, and the measured plan time. The measured value is a constant in `timing.json`. It is never live wall time, because replay is bitwise. Every MPPI number in `result.json` and in the plots names its latency.
-- Sweeps, one factor at a time around the defaults: K in {64, 256, 1024}, horizon in {0.5, 1.0, 1.5, 3.0} s, and three values of λ.
+- Measured plan time (`run.py --measure`): one `Mppi.plan` at K = 256 and H = 75 took a median of 790 ms on 1 thread (range 784 to 807 ms) and 125 ms on 12 threads (range 124 to 130 ms). That is 9 runs each, alternating. The rollout alone took 124 ms on 12 threads, so the rollout is nearly all of the plan. The latency constant is the 12-thread median, 125 ms. `lab.rollout` rounds it to 2 ms ticks. The sweep keeps one plan for each control step and delays each action. A real planner of this speed would also plan less often. The sweep does not model that.
+- Run cost: the 50 swing-up starts on 11 rows are about 44 of the 73 CPU-hours of the full run. The push bisections are about 28 h and the LQR check about 1 h. This is an estimate from the plan time, not a run.
+- Sweeps, one factor at a time around the defaults: K in {64, 256, 1024}, horizon in {0.5, 1.0, 1.5, 3.0} s, and λ at one third, one and three times the default. Every row reports the push limit with the LQR rule and the swing-up count. The rail-only push limit runs at the default row only. A bisection that never fails is flagged, because its limit is then the bracket top of 4 N·s.
 
 ## Question
 
@@ -33,7 +40,7 @@ This is the oracle for the world-model track. The planner uses the true MuJoCo d
 
 ## Timing probes before the prediction
 
-The timing probes ran before this prediction. They were the only runs. No closed-loop run happened. The measured facts:
+The timing probes ran before this prediction. Apart from the unit tests, they were the only runs. No closed-loop run happened. The measured facts:
 
 - `mujoco.rollout` costs about 4 µs for each cart-pole physics step.
 - One call for K = 256 samples over 750 physics steps takes 812 ms on 1 thread and 123 ms on 12 threads.
