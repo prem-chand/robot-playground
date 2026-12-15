@@ -606,6 +606,7 @@ def probe(p: Profile, workers: int) -> None:
     out = run_all(jobs, workers, p.work_dir)
     swing_key = f"swing-up successes, {NOW_LABEL}"
     rms_key = f"mean RMS tilt, last second of the swing-up, {NOW_LABEL} (rad)"
+    score_key = f"probe score, swing-up successes plus pushes survived, {NOW_LABEL}"
     rows = []
     for c in grid:
         stage1 = [out[Probe(c, seed, hard, p.seconds)] for seed in p.probe_seeds]
@@ -618,10 +619,10 @@ def probe(p: Profile, workers: int) -> None:
             f"push recoveries at {hard} N s, LQR rule, {NOW_LABEL}": sum(g[1] for g in stage1),
             f"pushes survived at {list(p.probe_impulses)} N s, LQR rule, {NOW_LABEL}": up,
             f"pushes recovered at {list(p.probe_impulses)} N s, LQR rule, {NOW_LABEL}": sum(g[1] for g in stage2),
-            "score": swing + up,
+            score_key: swing + up,
             rms_key: float(np.mean([g[2] for g in stage1])),
         })
-    best = max(rows, key=lambda r: (r["score"], -r[rms_key]))
+    best = max(rows, key=lambda r: (r[score_key], -r[rms_key]))
     result = {
         "what": f"{NOW_LABEL}. K={p.samples}, horizon {p.horizon_s} s, seeds {list(p.probe_seeds)}. Stage 1: swing-ups from "
         f"the nominal hang, and pushes of {hard} N s. Stage 2: pushes of {list(p.probe_impulses)} N s. Both with the LQR rule. "

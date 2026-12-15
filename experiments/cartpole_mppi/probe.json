@@ -8,7 +8,7 @@
       "push recoveries at 0.8 N s, LQR rule, latency 0 (compute not charged)": 0,
       "pushes survived at [0.1, 0.3] N s, LQR rule, latency 0 (compute not charged)": 5,
       "pushes recovered at [0.1, 0.3] N s, LQR rule, latency 0 (compute not charged)": 1,
-      "score": 5,
+      "probe score, swing-up successes plus pushes survived, latency 0 (compute not charged)": 5,
       "mean RMS tilt, last second of the swing-up, latency 0 (compute not charged) (rad)": 0.08462227266008938
     },
     {
@@ -18,7 +18,7 @@
       "push recoveries at 0.8 N s, LQR rule, latency 0 (compute not charged)": 0,
       "pushes survived at [0.1, 0.3] N s, LQR rule, latency 0 (compute not charged)": 3,
       "pushes recovered at [0.1, 0.3] N s, LQR rule, latency 0 (compute not charged)": 2,
-      "score": 3,
+      "probe score, swing-up successes plus pushes survived, latency 0 (compute not charged)": 3,
       "mean RMS tilt, last second of the swing-up, latency 0 (compute not charged) (rad)": 0.1022872392063477
     },
     {
@@ -28,7 +28,7 @@
       "push recoveries at 0.8 N s, LQR rule, latency 0 (compute not charged)": 0,
       "pushes survived at [0.1, 0.3] N s, LQR rule, latency 0 (compute not charged)": 0,
       "pushes recovered at [0.1, 0.3] N s, LQR rule, latency 0 (compute not charged)": 0,
-      "score": 0,
+      "probe score, swing-up successes plus pushes survived, latency 0 (compute not charged)": 0,
       "mean RMS tilt, last second of the swing-up, latency 0 (compute not charged) (rad)": 0.5631734296119125
     },
     {
@@ -38,7 +38,7 @@
       "push recoveries at 0.8 N s, LQR rule, latency 0 (compute not charged)": 0,
       "pushes survived at [0.1, 0.3] N s, LQR rule, latency 0 (compute not charged)": 0,
       "pushes recovered at [0.1, 0.3] N s, LQR rule, latency 0 (compute not charged)": 0,
-      "score": 0,
+      "probe score, swing-up successes plus pushes survived, latency 0 (compute not charged)": 0,
       "mean RMS tilt, last second of the swing-up, latency 0 (compute not charged) (rad)": 3.106794818369154
     },
     {
@@ -48,7 +48,7 @@
       "push recoveries at 0.8 N s, LQR rule, latency 0 (compute not charged)": 0,
       "pushes survived at [0.1, 0.3] N s, LQR rule, latency 0 (compute not charged)": 5,
       "pushes recovered at [0.1, 0.3] N s, LQR rule, latency 0 (compute not charged)": 2,
-      "score": 5,
+      "probe score, swing-up successes plus pushes survived, latency 0 (compute not charged)": 5,
       "mean RMS tilt, last second of the swing-up, latency 0 (compute not charged) (rad)": 0.07104277757118392
     },
     {
@@ -58,7 +58,7 @@
       "push recoveries at 0.8 N s, LQR rule, latency 0 (compute not charged)": 0,
       "pushes survived at [0.1, 0.3] N s, LQR rule, latency 0 (compute not charged)": 4,
       "pushes recovered at [0.1, 0.3] N s, LQR rule, latency 0 (compute not charged)": 1,
-      "score": 4,
+      "probe score, swing-up successes plus pushes survived, latency 0 (compute not charged)": 4,
       "mean RMS tilt, last second of the swing-up, latency 0 (compute not charged) (rad)": 0.12022993148231283
     },
     {
@@ -68,7 +68,7 @@
       "push recoveries at 0.8 N s, LQR rule, latency 0 (compute not charged)": 0,
       "pushes survived at [0.1, 0.3] N s, LQR rule, latency 0 (compute not charged)": 2,
       "pushes recovered at [0.1, 0.3] N s, LQR rule, latency 0 (compute not charged)": 1,
-      "score": 3,
+      "probe score, swing-up successes plus pushes survived, latency 0 (compute not charged)": 3,
       "mean RMS tilt, last second of the swing-up, latency 0 (compute not charged) (rad)": 0.12302329534150792
     },
     {
@@ -78,7 +78,7 @@
       "push recoveries at 0.8 N s, LQR rule, latency 0 (compute not charged)": 0,
       "pushes survived at [0.1, 0.3] N s, LQR rule, latency 0 (compute not charged)": 0,
       "pushes recovered at [0.1, 0.3] N s, LQR rule, latency 0 (compute not charged)": 0,
-      "score": 0,
+      "probe score, swing-up successes plus pushes survived, latency 0 (compute not charged)": 0,
       "mean RMS tilt, last second of the swing-up, latency 0 (compute not charged) (rad)": 1.170534615296338
     },
     {
@@ -88,7 +88,7 @@
       "push recoveries at 0.8 N s, LQR rule, latency 0 (compute not charged)": 0,
       "pushes survived at [0.1, 0.3] N s, LQR rule, latency 0 (compute not charged)": 3,
       "pushes recovered at [0.1, 0.3] N s, LQR rule, latency 0 (compute not charged)": 0,
-      "score": 3,
+      "probe score, swing-up successes plus pushes survived, latency 0 (compute not charged)": 3,
       "mean RMS tilt, last second of the swing-up, latency 0 (compute not charged) (rad)": 0.09090131577135353
     },
     {
@@ -98,7 +98,7 @@
       "push recoveries at 0.8 N s, LQR rule, latency 0 (compute not charged)": 0,
       "pushes survived at [0.1, 0.3] N s, LQR rule, latency 0 (compute not charged)": 5,
       "pushes recovered at [0.1, 0.3] N s, LQR rule, latency 0 (compute not charged)": 0,
-      "score": 5,
+      "probe score, swing-up successes plus pushes survived, latency 0 (compute not charged)": 5,
       "mean RMS tilt, last second of the swing-up, latency 0 (compute not charged) (rad)": 0.08579748380717604
     },
     {
@@ -108,7 +108,7 @@
       "push recoveries at 0.8 N s, LQR rule, latency 0 (compute not charged)": 0,
       "pushes survived at [0.1, 0.3] N s, LQR rule, latency 0 (compute not charged)": 5,
       "pushes recovered at [0.1, 0.3] N s, LQR rule, latency 0 (compute not charged)": 3,
-      "score": 5,
+      "probe score, swing-up successes plus pushes survived, latency 0 (compute not charged)": 5,
       "mean RMS tilt, last second of the swing-up, latency 0 (compute not charged) (rad)": 0.035618925135258474
     },
     {
@@ -118,7 +118,7 @@
       "push recoveries at 0.8 N s, LQR rule, latency 0 (compute not charged)": 0,
       "pushes survived at [0.1, 0.3] N s, LQR rule, latency 0 (compute not charged)": 3,
       "pushes recovered at [0.1, 0.3] N s, LQR rule, latency 0 (compute not charged)": 2,
-      "score": 6,
+      "probe score, swing-up successes plus pushes survived, latency 0 (compute not charged)": 6,
       "mean RMS tilt, last second of the swing-up, latency 0 (compute not charged) (rad)": 0.03152369671744345
     }
   ],
