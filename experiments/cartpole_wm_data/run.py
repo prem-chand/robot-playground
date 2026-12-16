@@ -63,7 +63,7 @@ class Spec:
     """Everything that decides the bits of an episode, besides its seed."""
 
     steps: int = 200
-    x_max: float = 1.5
+    x_max: float = 3.1
     random_sigma: float = 4.0
     random_tau_s: float = 0.2
     random_kp: float = 3.0
@@ -79,7 +79,7 @@ class Spec:
     horizon_s: float = 0.2
     lam: float = 10.0
     sigma: float = 6.0
-    view_m: float = 3.6
+    view_m: float = 6.4
 
 
 QUICK_SPEC = replace(Spec(), steps=20, samples=16)
@@ -156,7 +156,7 @@ def render_model() -> mujoco.MjModel:
     model.vis.headlight.diffuse[:] = 0.8
     model.geom_rgba[model.geom("floor").id, 3] = 0.0
     pole = model.body("pole").id
-    model.geom_size[model.geom_bodyid == pole, 0] = 0.035
+    model.geom_size[model.geom_bodyid == pole, 0] = 0.05
     return model
 
 
