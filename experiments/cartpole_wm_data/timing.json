@@ -1,0 +1,12 @@
+{
+  "episodes_per_kind": 4,
+  "steps": 200,
+  "random, no pixels, s per episode": 0.024175405502319336,
+  "lqr, no pixels, s per episode": 0.025250136852264404,
+  "mppi, no pixels, s per episode": 12.25035446882248,
+  "random, with pixels, s per episode": 3.9640520811080933,
+  "lqr, with pixels, s per episode": 4.033959865570068,
+  "mppi, with pixels, s per episode": 14.828573644161224,
+  "cpu_count": 4,
+  "rendering": "egl"
+}
