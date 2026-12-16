@@ -5,6 +5,7 @@ uv run --extra dev --extra viz python experiments/cartpole_wm_data/run.py --meas
 uv run --extra dev --extra viz python experiments/cartpole_wm_data/run.py --quick    # smoke test
 """
 
+# ruff: noqa: I001
 import argparse
 import hashlib
 import importlib.util
@@ -15,6 +16,7 @@ import subprocess
 import sys
 import time
 from concurrent.futures import ProcessPoolExecutor
+from contextlib import nullcontext
 from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 from types import ModuleType
@@ -113,9 +115,12 @@ def rollout(kind: str, seed: int, s: Spec) -> lab.Run:
     ticks = s.steps * SUBSTEPS + 1
     seconds = ticks * MODEL.opt.timestep
     noise_rng = np.random.default_rng([seed, 2])
-    kw: dict[str, Any] = dict(
-        seed=seed, qpos0=start(kind, seed, s), control_dt=CONTROL_DT, obs_noise=NOISE
-    )
+    kw: dict[str, Any] = {
+        "seed": seed,
+        "qpos0": start(kind, seed, s),
+        "control_dt": CONTROL_DT,
+        "obs_noise": NOISE,
+    }
     if kind == "random":
         ou = Ou(noise_rng, s.random_sigma, s.random_tau_s)
 
@@ -231,7 +236,7 @@ def collect(
     rejects = {k: {"unstable": 0, "cart left the view": 0} for k in KINDS}
     next_j = {k: 0 for k in range(3)}
     start_t = time.time()
-    with ProcessPoolExecutor(workers) as pool:
+    with ProcessPoolExecutor(workers) if workers > 1 else nullcontext() as pool:
         while True:
             need = {k: per_kind - sum(1 for sd in accepted if sd % 3 == k) for k in range(3)}
             seeds = [3 * (next_j[k] + j) + k for k in range(3) for j in range(need[k])]
@@ -240,7 +245,8 @@ def collect(
             for k in range(3):
                 next_j[k] += need[k]
             jobs = [(sd, pixels, s) for sd in seeds]
-            for res in pool.map(_episode, jobs, chunksize=1):
+            results = map(_episode, jobs) if pool is None else pool.map(_episode, jobs, chunksize=1)
+            for res in results:
                 if "reject" in res:
                     rejects[KINDS[res["seed"] % 3]][res["reject"]] += 1
                 else:
@@ -273,9 +279,9 @@ def write_dataset(
         "content_hash": array_hash(arrays),
         "code_hash": code_hash(),
         "arrays": {k: {"shape": list(v.shape), "dtype": str(v.dtype)} for k, v in arrays.items()},
-        "episodes": int(len(policy)),
+        "episodes": len(policy),
         "steps_per_episode": s.steps,
-        "transitions": int(len(policy) * s.steps),
+        "transitions": len(policy) * s.steps,
         "policy_mix": {k: int((policy == i).sum()) for i, k in enumerate(KINDS)},
         "spec": asdict(s),
         "control_dt_s": CONTROL_DT,
