@@ -62,23 +62,23 @@ WM-2 uses the oracle MPPI as one data source, so it waits for WM-1. All later PR
 
 ## WM-0: this plan
 
-- [ ] Files: `docs/world-model-plan.md`, `README.md` (`Next` section), `ROADMAP.md` (a rewrite of the concept around JEPA and MPPI).
-- [ ] Result: the README and the roadmap point to this plan. The imitation results stay unchanged.
-- [ ] Check: the links in this file open. `pytest`, `ruff` and `pyright` pass, with no code change.
+- [x] Files: `docs/world-model-plan.md`, `README.md` (`Next` section), `ROADMAP.md` (a rewrite of the concept around JEPA and MPPI).
+- [x] Result: the README and the roadmap point to this plan. The imitation results stay unchanged.
+- [x] Check: the links in this file open. `pytest`, `ruff` and `pyright` pass, with no code change.
 
 ## WM-1: MPPI on the true dynamics
 
-- [ ] Depends on: WM-0.
-- [ ] Files: `src/robot_pg/planning/mppi.py`, `src/robot_pg/planning/oracle.py`, `tests/test_mppi.py`, `experiments/cartpole_mppi/`.
-- [ ] Change: a NumPy MPPI with a seeded generator, a warm start and a stated temperature `λ`. The oracle `Dynamics` steps `K` copies of the cart-pole with `mujoco.rollout`.
-- [ ] Timing: the physics step stays 2 ms. Set `control_dt = 20 ms`, so one control step is 10 physics steps. State the horizon in seconds. Start at 1.5 s, which is `H = 75`, and sweep 0.5 s to 3 s. The push task got its own default of 0.2 s, and its sweep runs 0.1 s to 1.0 s.
-- [ ] Cost: the angle term is `1 - cos θ`, so the cost is correct over the full circle. The other terms are the cart position, the two velocities and the force. The force limit stays ±20 N.
-- [ ] Prediction: write it in `NOTES.md` before the first sweep. Give the push limit against the LQR value of 0.883 N·s, and the swing-up success from 50 start states.
-- [ ] Result: the push limit and the swing-up success, 5 seeds, against `K`, the horizon, `λ` and the latency.
-- [ ] Unit check: with the same seed, two plans from the same state give the same action bitwise. A plan on a 1-D double integrator moves toward the origin.
-- [ ] Outside proof: near the upright, use the quadratic LQR cost with the terminal cost `xᵀPx`, where `P` solves the discrete Riccati equation at `control_dt`. With that terminal cost, the finite-horizon optimum equals the infinite-horizon LQR action `-K_lqr x`. Report the gap between the MPPI action and `-K_lqr x` against `K` and `λ`.
-- [ ] Fair baseline: also run the LQR at `control_dt = 20 ms` on the same push seeds. The 0.883 N·s value is for an LQR that acts every 2 ms.
-- [ ] Perf check: measure the wall time of one `plan` call at `K = 256` on the laptop CPU, at `H = 75` and at the push default of `H = 10`, and write it to `timing.json`. The latency constant is the time at the push default. The main rows use latency 0 and say "compute not charged". One latency sweep runs at 0, 20 and 60 ms and at the measured time. The measured time is a constant read from `timing.json`, never live wall time, because replay is bitwise. MPPI does not fit the 30 µs tick budget, so it runs at its own rate.
+- [x] Depends on: WM-0.
+- [x] Files: `src/robot_pg/planning/mppi.py`, `src/robot_pg/planning/oracle.py`, `tests/test_mppi.py`, `experiments/cartpole_mppi/`.
+- [x] Change: a NumPy MPPI with a seeded generator, a warm start and a stated temperature `λ`. The oracle `Dynamics` steps `K` copies of the cart-pole with `mujoco.rollout`.
+- [x] Timing: the physics step stays 2 ms. Set `control_dt = 20 ms`, so one control step is 10 physics steps. State the horizon in seconds. Start at 1.5 s, which is `H = 75`, and sweep 0.5 s to 3 s. The push task got its own default of 0.2 s, and its sweep runs 0.1 s to 1.0 s.
+- [x] Cost: the angle term is `1 - cos θ`, so the cost is correct over the full circle. The other terms are the cart position, the two velocities and the force. The force limit stays ±20 N.
+- [x] Prediction: write it in `NOTES.md` before the first sweep. Give the push limit against the LQR value of 0.883 N·s, and the swing-up success from 50 start states.
+- [x] Result: the push limit and the swing-up success, 5 seeds, against `K`, the horizon, `λ` and the latency.
+- [x] Unit check: with the same seed, two plans from the same state give the same action bitwise. A plan on a 1-D double integrator moves toward the origin.
+- [x] Outside proof: near the upright, use the quadratic LQR cost with the terminal cost `xᵀPx`, where `P` solves the discrete Riccati equation at `control_dt`. With that terminal cost, the finite-horizon optimum equals the infinite-horizon LQR action `-K_lqr x`. Report the gap between the MPPI action and `-K_lqr x` against `K` and `λ`.
+- [x] Fair baseline: also run the LQR at `control_dt = 20 ms` on the same push seeds. The 0.883 N·s value is for an LQR that acts every 2 ms.
+- [x] Perf check: measure the wall time of one `plan` call at `K = 256` on the laptop CPU, at `H = 75` and at the push default of `H = 10`, and write it to `timing.json`. The latency constant is the time at the push default. The main rows use latency 0 and say "compute not charged". One latency sweep runs at 0, 20 and 60 ms and at the measured time. The measured time is a constant read from `timing.json`, never live wall time, because replay is bitwise. MPPI does not fit the 30 µs tick budget, so it runs at its own rate.
 
 ## WM-2: reward-free dataset
 
