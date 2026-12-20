@@ -73,7 +73,7 @@ class FailRule:
             checks.append(f"cross-track > {self.max_cross_track_m:g} m")
         if self.max_hold_error_m is not None:
             checks.append(
-                f"ee error > {self.max_hold_error_m:g} m at the end of a hold"
+                f"hold error > {self.max_hold_error_m:g} m at the end of a hold"
             )
         return ", or ".join([*checks, "RunUnstable"])
 
@@ -97,7 +97,9 @@ class FailRule:
             ends = ref.hold_ends(dt, n)
             ends = ends[ends >= since]
             err = np.linalg.norm(
-                _need(trajectory.signals, "ee_pos")[ends] - ref.values(ends, dt), axis=1
+                _need(trajectory.signals, ref.position_signal)[ends]
+                - ref.values(ends, dt),
+                axis=1,
             )
             if (bad := np.flatnonzero(err > self.max_hold_error_m)).size:
                 i = int(bad[0])
@@ -106,7 +108,7 @@ class FailRule:
                     (
                         int(ends[i]),
                         (
-                            f"ee error {err[i]:.3f} m > {self.max_hold_error_m:g} m "
+                            f"hold error {err[i]:.3f} m > {self.max_hold_error_m:g} m "
                             f"at the end of hold {hold + 1}/{len(ref.points)}"
                         ),
                     )
@@ -308,6 +310,15 @@ ROBOTS: Mapping[str, RobotSpec] = {
         "link0",
         Site("hand", (0.0, 0.0, 0.1034)),
         "hand",
+        FailRule(max_hold_error_m=0.2),
+    ),
+    "quadrotor": RobotSpec(
+        "quadrotor",
+        "quadrotor/quadrotor.xml",
+        "home",
+        "x2",
+        None,
+        "x2",
         FailRule(max_hold_error_m=0.2),
     ),
     "g1": RobotSpec(

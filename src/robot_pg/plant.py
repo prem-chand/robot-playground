@@ -129,6 +129,11 @@ def parse_model(model: mujoco.MjModel) -> PlantSpec:
     return PlantSpec(actuators, tuple(signals), dof_map)
 
 
+def _lead_gear(model: mujoco.MjModel) -> Array:
+    site = model.actuator_trntype == mujoco.mjtTrn.mjTRN_SITE
+    return np.where(site, model.actuator_gear[:, 2], model.actuator_gear[:, 0])
+
+
 def _free_joints(model: mujoco.MjModel) -> list[int]:
     return [
         j for j in range(model.njnt) if model.jnt_type[j] == mujoco.mjtJoint.mjJNT_FREE
@@ -145,6 +150,11 @@ def _target(model: mujoco.MjModel, i: int) -> _Target:
     if trn == mujoco.mjtTrn.mjTRN_JOINT:
         name = mujoco.mj_id2name(model, mujoco.mjtObj.mjOBJ_JOINT, tid)
         joints = [(tid, 1.0)]
+    elif trn == mujoco.mjtTrn.mjTRN_SITE:
+        name = mujoco.mj_id2name(model, mujoco.mjtObj.mjOBJ_SITE, tid)
+        return _Target(
+            mujoco.mj_id2name(model, mujoco.mjtObj.mjOBJ_ACTUATOR, i) or name or "", ()
+        )
     elif trn == mujoco.mjtTrn.mjTRN_TENDON:
         name = mujoco.mj_id2name(model, mujoco.mjtObj.mjOBJ_TENDON, tid)
         start = model.tendon_adr[tid]
@@ -161,6 +171,8 @@ def _target(model: mujoco.MjModel, i: int) -> _Target:
 
 def _read_actuator(model: mujoco.MjModel, i: int, target: _Target) -> Actuator:
     name = target.actuator
+    if model.actuator_trntype[i] == mujoco.mjtTrn.mjTRN_SITE:
+        return _read_site_motor(model, i, name)
 
     def reject(rule: str) -> ValueError:
         return ValueError(f"actuator {name!r} {rule}")
@@ -220,6 +232,33 @@ def _read_actuator(model: mujoco.MjModel, i: int, target: _Target) -> Actuator:
     )
 
 
+def _read_site_motor(model: mujoco.MjModel, i: int, name: str) -> Actuator:
+    """A motor that pushes along the site z axis. `gear[2]` is the newtons per
+    command unit, and `gear[5]` is the free reaction torque."""
+    gear = model.actuator_gear[i]
+    if (
+        model.actuator_dyntype[i] != mujoco.mjtDyn.mjDYN_NONE
+        or model.actuator_gaintype[i] != mujoco.mjtGain.mjGAIN_FIXED
+        or model.actuator_biastype[i] != mujoco.mjtBias.mjBIAS_NONE
+        or not math.isclose(float(model.actuator_gainprm[i, 0]), 1.0)
+        or np.any(gear[[0, 1, 3, 4]] != 0.0)
+        or not math.isfinite(gear[2])
+        or gear[2] == 0.0
+    ):
+        raise ValueError(
+            f"actuator {name!r} on a site must be a plain motor with gear "
+            f"0 0 g 0 0 c, got {gear.tolist()}"
+        )
+    scale = 1.0 / float(gear[2])
+    lo, hi = (
+        model.actuator_ctrlrange[i]
+        if model.actuator_ctrllimited[i]
+        else (-np.inf, np.inf)
+    )
+    a, b = sorted((lo / scale, hi / scale))
+    return Actuator(name, "torque", "N", scale, (float(lo), float(hi)), (float(a), float(b)))
+
+
 def check_command(graph: Graph, actuators: tuple[Actuator, ...]) -> None:
     producers = {
         graph.signal_of(b, o.name): o
@@ -256,7 +295,7 @@ class MujocoPlant:
         self.data = d = mujoco.MjData(model)
         self.tick = 0
         self._ctrl_map = CtrlMap.of(spec.actuators)
-        self._gear = model.actuator_gear[:, 0].copy()
+        self._gear = _lead_gear(model)
         self._key = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_KEY, HOME_KEY)
         self._site = _site(model)
         self._jacp = np.zeros((3, model.nv))

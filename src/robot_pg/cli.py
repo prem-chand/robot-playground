@@ -57,6 +57,8 @@ def _inspect_robot(name: str) -> int:
     for i, a in enumerate(spec.actuators):
         if m.actuator_trntype[i] == mujoco.mjtTrn.mjTRN_TENDON:
             drives = f"tendon {m.tendon(m.actuator_trnid[i, 0]).name}"
+        elif m.actuator_trntype[i] == mujoco.mjtTrn.mjTRN_SITE:
+            drives = f"site {m.site(m.actuator_trnid[i, 0]).name}"
         else:
             drives = f"joint {m.joint(m.actuator_trnid[i, 0]).name}"
         rows.append(

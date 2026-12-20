@@ -52,6 +52,7 @@ def test_each_robot_has_its_actuator_kinds():
     assert kinds == {
         "diffdrive": [("velocity", "rad/s")] * 2,
         "panda": [("position", "rad")] * 7 + [("position", "m")],
+        "quadrotor": [("torque", "N")] * 4,
         "g1": [("position", "rad")] * 29,
     }
 
@@ -235,7 +236,7 @@ def test_panda_fails_only_at_the_end_of_a_hold_and_against_the_shuffled_target()
     assert failure is not None
     assert (failure.tick, failure.reason) == (
         2999,
-        "ee error 0.210 m > 0.2 m at the end of hold 3/27",
+        "hold error 0.210 m > 0.2 m at the end of hold 3/27",
     )
     nominal = SCENARIOS["panda.reach_grid"].reference.values(np.arange(3000), DT)
     assert ROBOTS["panda"].fail_rule(synthetic({"ee_pos": nominal}), ep) is not None
@@ -258,7 +259,8 @@ def test_every_robot_fails_on_run_unstable_at_the_last_tick():
 def test_fail_rules_describe_their_thresholds():
     assert {n: r.fail_rule.describe() for n, r in ROBOTS.items()} == {
         "diffdrive": "cross-track > 0.5 m, or RunUnstable",
-        "panda": "ee error > 0.2 m at the end of a hold, or RunUnstable",
+        "panda": "hold error > 0.2 m at the end of a hold, or RunUnstable",
+        "quadrotor": "hold error > 0.2 m at the end of a hold, or RunUnstable",
         "g1": "RunUnstable",
     }
 
