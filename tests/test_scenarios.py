@@ -17,6 +17,7 @@ def test_registry_discovers_one_scenario_per_file():
         "diffdrive.figure8",
         "panda.reach_grid",
         "quadrotor.waypoints",
+        "x2.waypoints",
     ]
     with pytest.raises(KeyError, match="valid: \\['diffdrive.figure8'"):
         SCENARIOS["panda.nope"]

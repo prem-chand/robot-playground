@@ -9,7 +9,12 @@ from robot_pg.robots import ROBOTS
 from robot_pg.scenarios import SCENARIOS, Scenario, Waypoints
 
 DT = 0.002
-MOTORS = [(0.1, 0.1, -0.016), (0.1, -0.1, 0.016), (-0.1, -0.1, -0.016), (-0.1, 0.1, 0.016)]
+MOTORS = [
+    (0.1, 0.1, -0.016),
+    (0.1, -0.1, 0.016),
+    (-0.1, -0.1, -0.016),
+    (-0.1, 0.1, 0.016),
+]
 
 
 def cascade(**kw: float) -> QuadrotorCascade:
@@ -29,9 +34,15 @@ def hover_inputs(**over: np.ndarray) -> dict[str, np.ndarray]:
 
 def test_site_motors_parse_as_newton_commands():
     spec = parse_model(ROBOTS["quadrotor"].model())
-    assert [(a.kind, a.unit, a.scale) for a in spec.actuators] == [("torque", "N", 1.0)] * 4
+    assert [(a.kind, a.unit, a.scale) for a in spec.actuators] == [
+        ("torque", "N", 1.0)
+    ] * 4
     assert [a.command_range for a in spec.actuators] == [(0.0, 8.0)] * 4
-    assert {s.name for s in spec.signals} >= {"base_pos", "base_quat", "base_angvel_body"}
+    assert {s.name for s in spec.signals} >= {
+        "base_pos",
+        "base_quat",
+        "base_angvel_body",
+    }
 
 
 def test_hover_thrust_is_weight_over_four():
@@ -93,3 +104,30 @@ def test_scenario_round_trips_through_dict():
     s = SCENARIOS["quadrotor.waypoints"]
     assert Scenario.from_dict(s.to_dict()) == s
     assert isinstance(s.reference, Waypoints)
+
+
+@pytest.mark.parametrize("seed", [0, 1, 2])
+def test_cascade_flies_the_menagerie_skydio_x2(seed: int):
+    robot = ROBOTS["x2"]
+    episode = robot.episode(SCENARIOS["x2.waypoints"], seed)
+    model = episode.model()
+    body = model.body("x2")
+    motors = [
+        (-0.14, -0.18, -0.0201),
+        (-0.14, 0.18, 0.0201),
+        (0.14, 0.18, -0.0201),
+        (0.14, -0.18, 0.0201),
+    ]
+    block = QuadrotorCascade(
+        float(body.subtreemass[0]), body.inertia, motors, 13.0, rate_hz=100.0
+    )
+    traj = drive(model, episode, {"fly": block}, ("thrust",), 20.0)
+    assert traj.warnings == {}
+    assert robot.fail_rule(traj, episode) is None
+    ref = episode.reference
+    assert isinstance(ref, Waypoints)
+    ends = ref.hold_ends(model.opt.timestep, len(traj))
+    err = np.linalg.norm(
+        traj.signals["base_pos"][ends] - ref.values(ends, model.opt.timestep), axis=1
+    )
+    assert err.max() < 0.03

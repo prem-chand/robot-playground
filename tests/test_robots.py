@@ -53,6 +53,7 @@ def test_each_robot_has_its_actuator_kinds():
         "diffdrive": [("velocity", "rad/s")] * 2,
         "panda": [("position", "rad")] * 7 + [("position", "m")],
         "quadrotor": [("torque", "N")] * 4,
+        "x2": [("torque", "N")] * 4,
         "g1": [("position", "rad")] * 29,
     }
 
@@ -261,6 +262,7 @@ def test_fail_rules_describe_their_thresholds():
         "diffdrive": "cross-track > 0.5 m, or RunUnstable",
         "panda": "hold error > 0.2 m at the end of a hold, or RunUnstable",
         "quadrotor": "hold error > 0.2 m at the end of a hold, or RunUnstable",
+        "x2": "hold error > 0.2 m at the end of a hold, or RunUnstable",
         "g1": "RunUnstable",
     }
 

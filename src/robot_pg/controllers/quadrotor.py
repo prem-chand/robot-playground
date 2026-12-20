@@ -34,6 +34,7 @@ class QuadrotorCascade:
         max_tilt_rad: float = 0.5,
         kp_att: float = 60.0,
         kd_rate: float = 12.0,
+        rate_hz: float = 500.0,
     ) -> None:
         if len(motors) != 4:
             raise ValueError("the mixer needs 4 motors")
@@ -42,7 +43,7 @@ class QuadrotorCascade:
         if not 0 < max_tilt_rad < math.pi / 2:
             raise ValueError("the tilt limit must be between 0 and pi/2 rad")
         self.spec = BlockSpec(
-            500.0,
+            rate_hz,
             inputs=(
                 Waypoints.signal,
                 SignalSpec("base_pos", (3,), "m"),
@@ -62,7 +63,7 @@ class QuadrotorCascade:
             f"mass {mass_kg:g} inertia {self.inertia.tolist()} "
             f"motors {np.asarray(motors).tolist()} max {max_thrust_n:g} "
             f"pos {kp_pos:g} vel {kd_vel:g} speed {max_speed:g} tilt {max_tilt_rad:g} "
-            f"att {kp_att:g} rate {kd_rate:g}"
+            f"att {kp_att:g} rate {kd_rate:g} hz {rate_hz:g}"
         )
 
     def reset(self, seed: int) -> None: ...

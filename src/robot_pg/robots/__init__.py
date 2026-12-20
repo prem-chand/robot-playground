@@ -321,6 +321,16 @@ ROBOTS: Mapping[str, RobotSpec] = {
         "x2",
         FailRule(max_hold_error_m=0.2),
     ),
+    "x2": RobotSpec(
+        "x2",
+        "skydio_x2/scene.xml",
+        "home",
+        "x2",
+        None,
+        "x2",
+        FailRule(max_hold_error_m=0.2),
+        home_key="hover",
+    ),
     "g1": RobotSpec(
         "g1",
         "unitree_g1/scene.xml",
