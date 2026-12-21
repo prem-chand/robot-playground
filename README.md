@@ -9,6 +9,7 @@ What the repo shows:
 - **Classical control with checks.** Damped least-squares reach on a Franka Panda, LQR on a cart-pole, and capture-point balance on a Unitree G1 humanoid. Each limit has an independent check.
 - **Learned against classical control.** A PPO policy against an LQR on the same plant, with a replay of the original torch run to 5e-8.
 - **Imitation learning.** ACT against Diffusion Policy on two LIBERO manipulation tasks, tested on the same 50 start states with 95% intervals.
+- **Quadrotor.** A cascaded position and attitude controller flies two quadrotors, including the Skydio X2. [The model and the control law](docs/quadrotor.md) are written down.
 - **Reproducible runs.** Each run has a content hash over the MuJoCo version, the compiled model, the controller graph and the seed.
 
 | Panda, damped least-squares reach | Cart-pole, LQR: recovers from a push |

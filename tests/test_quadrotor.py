@@ -1,0 +1,133 @@
+import numpy as np
+import pytest
+from numpy.testing import assert_allclose
+
+from robot_pg.controllers import drive
+from robot_pg.controllers.quadrotor import GRAVITY, QuadrotorCascade
+from robot_pg.plant import parse_model
+from robot_pg.robots import ROBOTS
+from robot_pg.scenarios import SCENARIOS, Scenario, Waypoints
+
+DT = 0.002
+MOTORS = [
+    (0.1, 0.1, -0.016),
+    (0.1, -0.1, 0.016),
+    (-0.1, -0.1, -0.016),
+    (-0.1, 0.1, 0.016),
+]
+
+
+def cascade(**kw: float) -> QuadrotorCascade:
+    return QuadrotorCascade(1.0, (0.01, 0.01, 0.02), MOTORS, 8.0, **kw)
+
+
+def hover_inputs(**over: np.ndarray) -> dict[str, np.ndarray]:
+    inputs = {
+        "ref_position": np.array([0.0, 0.0, 1.0]),
+        "base_pos": np.array([0.0, 0.0, 1.0]),
+        "base_quat": np.array([1.0, 0.0, 0.0, 0.0]),
+        "base_linvel_body": np.zeros(3),
+        "base_angvel_body": np.zeros(3),
+    }
+    return {**inputs, **over}
+
+
+def test_site_motors_parse_as_newton_commands():
+    spec = parse_model(ROBOTS["quadrotor"].model())
+    assert [(a.kind, a.unit, a.scale) for a in spec.actuators] == [
+        ("torque", "N", 1.0)
+    ] * 4
+    assert [a.command_range for a in spec.actuators] == [(0.0, 8.0)] * 4
+    assert {s.name for s in spec.signals} >= {
+        "base_pos",
+        "base_quat",
+        "base_angvel_body",
+    }
+
+
+def test_hover_thrust_is_weight_over_four():
+    out = cascade().step(hover_inputs())["thrust"]
+    assert_allclose(out, GRAVITY / 4, atol=1e-12)
+
+
+def test_mixer_returns_the_asked_wrench():
+    c = cascade()
+    f = np.array([2.0, 3.0, 2.5, 1.5])
+    x, y, k = np.asarray(MOTORS).T
+    wrench = np.array([f.sum(), y @ f, -x @ f, k @ f])
+    assert_allclose(np.linalg.inv(c._mix) @ f, wrench, atol=1e-12)
+    assert_allclose(c._mix @ wrench, f, atol=1e-12)
+
+
+def test_a_target_ahead_pitches_the_nose_down():
+    out = cascade().step(hover_inputs(ref_position=np.array([1.0, 0.0, 1.0])))["thrust"]
+    assert out[2] + out[3] > out[0] + out[1]
+
+
+def test_block_rejects_bad_config():
+    with pytest.raises(ValueError, match="4 motors"):
+        QuadrotorCascade(1.0, (1, 1, 1), MOTORS[:3], 8.0)
+    with pytest.raises(ValueError, match="tilt"):
+        cascade(max_tilt_rad=2.0)
+
+
+@pytest.mark.parametrize("seed", [0, 1, 2])
+def test_cascade_holds_each_waypoint(seed: int):
+    robot = ROBOTS["quadrotor"]
+    episode = robot.episode(SCENARIOS["quadrotor.waypoints"], seed)
+    traj = drive(episode.model(), episode, {"fly": cascade()}, ("thrust",), 20.0)
+    assert traj.warnings == {}
+    assert robot.fail_rule(traj, episode) is None
+    ref = episode.reference
+    assert isinstance(ref, Waypoints)
+    ends = ref.hold_ends(DT, len(traj))
+    err = np.linalg.norm(traj.signals["base_pos"][ends] - ref.values(ends, DT), axis=1)
+    assert err.max() < 0.05
+    w, x, y, z = traj.signals["base_quat"].T
+    yaw = np.abs(np.arctan2(2 * (w * z + x * y), 1 - 2 * (y * y + z * z)))
+    assert yaw.max() < 0.2
+    assert yaw[-1] < 0.01
+
+
+def test_cascade_carries_a_payload():
+    robot = ROBOTS["quadrotor"]
+    base = SCENARIOS["quadrotor.waypoints"]
+    scenario = Scenario.from_dict({**base.to_dict(), "payload_kg": 0.2})
+    episode = robot.episode(scenario, 0)
+    block = QuadrotorCascade(1.2, (0.01, 0.01, 0.02), MOTORS, 8.0)
+    traj = drive(episode.model(), episode, {"fly": block}, ("thrust",), 20.0)
+    assert robot.fail_rule(traj, episode) is None
+    assert abs(traj.signals["base_pos"][-1, 2] - 1.0) < 0.02
+
+
+def test_scenario_round_trips_through_dict():
+    s = SCENARIOS["quadrotor.waypoints"]
+    assert Scenario.from_dict(s.to_dict()) == s
+    assert isinstance(s.reference, Waypoints)
+
+
+@pytest.mark.parametrize("seed", [0, 1, 2])
+def test_cascade_flies_the_menagerie_skydio_x2(seed: int):
+    robot = ROBOTS["x2"]
+    episode = robot.episode(SCENARIOS["x2.waypoints"], seed)
+    model = episode.model()
+    body = model.body("x2")
+    motors = [
+        (-0.14, -0.18, -0.0201),
+        (-0.14, 0.18, 0.0201),
+        (0.14, 0.18, -0.0201),
+        (0.14, -0.18, 0.0201),
+    ]
+    block = QuadrotorCascade(
+        float(body.subtreemass[0]), body.inertia, motors, 13.0, rate_hz=100.0
+    )
+    traj = drive(model, episode, {"fly": block}, ("thrust",), 20.0)
+    assert traj.warnings == {}
+    assert robot.fail_rule(traj, episode) is None
+    ref = episode.reference
+    assert isinstance(ref, Waypoints)
+    ends = ref.hold_ends(model.opt.timestep, len(traj))
+    err = np.linalg.norm(
+        traj.signals["base_pos"][ends] - ref.values(ends, model.opt.timestep), axis=1
+    )
+    assert err.max() < 0.03

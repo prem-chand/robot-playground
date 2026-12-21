@@ -4,7 +4,7 @@ import math
 import pkgutil
 from collections.abc import Iterator, Mapping
 from dataclasses import asdict, dataclass, field
-from typing import Any, ClassVar, NamedTuple
+from typing import Any, ClassVar, NamedTuple, Self
 
 import numpy as np
 from numpy.typing import NDArray
@@ -198,8 +198,10 @@ class Targets:
         """Product order, x slowest and z fastest."""
         return cls(tuple(itertools.product(xs, ys, zs)), hold_s)
 
-    def permuted(self, order: tuple[int, ...]) -> "Targets":
-        return Targets(tuple(self.points[i] for i in order), self.hold_s)
+    position_signal: ClassVar[str] = "ee_pos"
+
+    def permuted(self, order: tuple[int, ...]) -> Self:
+        return type(self)(tuple(self.points[i] for i in order), self.hold_s)
 
     def hold_of(self, ticks: Ticks, dt: float) -> NDArray[np.int64]:
         return np.minimum(
@@ -216,9 +218,18 @@ class Targets:
         return np.asarray(self.points, dtype=np.float64)[self.hold_of(ticks, dt)]
 
 
+@dataclass(frozen=True)
+class Waypoints(Targets):
+    """World-frame positions of a flying base, each held `hold_s` in order."""
+
+    kind: ClassVar[str] = "waypoints"
+    signal: ClassVar[SignalSpec] = SignalSpec("ref_position", (3,), "m")
+    position_signal: ClassVar[str] = "base_pos"
+
+
 Reference = Path | Velocity | Targets
 _KINDS: Mapping[str, type[Path] | type[Velocity] | type[Targets]] = {
-    c.kind: c for c in (Path, Velocity, Targets)
+    c.kind: c for c in (Path, Velocity, Targets, Waypoints)
 }
 
 

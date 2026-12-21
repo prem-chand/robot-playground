@@ -13,7 +13,12 @@ AT_0_5_10 = np.array([0, 2500, 5000])
 
 
 def test_registry_discovers_one_scenario_per_file():
-    assert list(SCENARIOS) == ["diffdrive.figure8", "panda.reach_grid"]
+    assert list(SCENARIOS) == [
+        "diffdrive.figure8",
+        "panda.reach_grid",
+        "quadrotor.waypoints",
+        "x2.waypoints",
+    ]
     with pytest.raises(KeyError, match="valid: \\['diffdrive.figure8'"):
         SCENARIOS["panda.nope"]
 
