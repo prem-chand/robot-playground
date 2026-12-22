@@ -44,7 +44,7 @@ The code converts $q$ to $R$ like this:
 
 ```{literalinclude} ../../src/robot_pg/controllers/quadrotor.py
 :language: python
-:pyobject: _rotation
+:pyobject: rotation
 ```
 
 ## Where the numbers come from

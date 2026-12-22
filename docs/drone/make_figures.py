@@ -3,9 +3,11 @@
     uv run --extra viz python docs/drone/make_figures.py          # all
     uv run --extra viz python docs/drone/make_figures.py dynamics  # one group
 
-Groups: diagrams, dynamics, control, videos. The videos need OpenGL.
+Groups: diagrams, dynamics, control, tracking, videos. The videos need OpenGL.
+The tracking group reads the results that the scripts in `experiments/` saved.
 """
 
+import json
 import math
 import sys
 from pathlib import Path
@@ -17,7 +19,7 @@ from scipy.signal import StateSpace, lsim
 
 from robot_pg import lab
 from robot_pg.controllers import drive
-from robot_pg.controllers.quadrotor import GRAVITY, QuadrotorCascade
+from robot_pg.controllers.quadrotor import GRAVITY, QuadrotorCascade, body_inertia
 from robot_pg.robots import ROBOTS, Episode
 from robot_pg.scenarios import SCENARIOS, Scenario, Waypoints
 
@@ -30,6 +32,7 @@ FIGURES = HERE / "figures"
 VIDEOS = HERE / "video"
 POSTERS = HERE / "_static" / "posters"
 TABLES = HERE / "_generated"
+EXPERIMENTS = HERE.parents[1] / "experiments"
 
 BLUE, ORANGE, GREEN, GRAY, INK = "#2a6fdb", "#d9660a", "#1d8a5b", "#8a8f98", "#1f2328"
 
@@ -70,7 +73,7 @@ def cascade_for(name: str, model: mujoco.MjModel) -> QuadrotorCascade:
         motors.append((float(x), float(y), float(model.actuator_gear[i, 5])))
     return QuadrotorCascade(
         float(body.subtreemass[0]),
-        body.inertia.copy(),
+        body_inertia(model, "x2"),
         motors,
         float(model.actuator_ctrlrange[0, 1]),
         rate_hz=1 / model.opt.timestep,
@@ -229,10 +232,7 @@ def models_table() -> None:
     for name in ROBOT_SCENARIO:
         model = ROBOTS[name].model()
         body = model.body("x2")
-        rot = np.zeros(9)
-        mujoco.mju_quat2Mat(rot, body.iquat)
-        rot = rot.reshape(3, 3)
-        inertia = np.diag(rot @ np.diag(body.inertia) @ rot.T)
+        inertia = body_inertia(model, "x2")
         sites = [model.site_pos[model.actuator_trnid[i, 0]] for i in range(model.nu)]
         mass = float(body.subtreemass[0])
         top = float(model.actuator_ctrlrange[0, 1])
@@ -600,6 +600,87 @@ def control() -> None:
     waypoints()
 
 
+# --- tracking and SE(3): tables from the experiment results -------------------
+
+LEVEL_NAMES = [
+    "position only",
+    "+ velocity",
+    "+ acceleration",
+    "+ jerk",
+    "+ snap",
+]
+
+
+def tracking() -> None:
+    data = json.loads((EXPERIMENTS / "quadrotor_tracking" / "result.json").read_text())
+    measured = data["measured RMS error (m), median of 5 seeds"]
+    linear = data["linear RMS error (m)"]
+    table(
+        "tracking_errors",
+        ["Path and speed", *LEVEL_NAMES],
+        [
+            [
+                key,
+                *[
+                    f"{m:.3f} ({p:.3f})"
+                    for m, p in zip(measured[key], linear[key], strict=True)
+                ],
+            ]
+            for key in measured
+        ],
+    )
+    speeds = data["measured top speed at 0.1 m (m/s), per seed"]
+    rows = [
+        [f"MuJoCo, {tilt}", *[f"{np.median(seeds):.2f}" for seeds in by_level]]
+        for tilt, by_level in speeds.items()
+    ]
+    rows.append(
+        [
+            "Linear model",
+            *[
+                "no limit" if math.isinf(v) else f"{v:.2f}"
+                for v in data["linear top speed at 0.1 m (m/s)"]
+            ],
+        ]
+    )
+    table("tracking_speeds", ["Tilt limit", *LEVEL_NAMES], rows)
+    ramps = data["circle 2 m/s, + acceleration, RMS error (m) by ramp (s), seed 0"]
+    table(
+        "tracking_ramps",
+        ["Tilt limit", *[f"{r} s ramp" for r in next(iter(ramps.values()))]],
+        [[tilt, *[f"{e:.3f}" for e in by.values()]] for tilt, by in ramps.items()],
+    )
+
+    data = json.loads((EXPERIMENTS / "quadrotor_se3" / "result.json").read_text())
+    speeds = data["top speed at 0.1 m (m/s), per seed"]
+    table(
+        "se3_speeds",
+        ["Path", *speeds],
+        [
+            [label, *[f"{np.median(v[key]):.2f}" for v in speeds.values()]]
+            for label, key in (("Circle", "circle"), ("Figure-eight", "figure8"))
+        ],
+    )
+    recovered = data["recoveries of 5 by start tilt (deg)"]
+    lost = data["median height lost (m) by start tilt (deg)"]
+    table(
+        "se3_recovery",
+        ["Start tilt", *recovered],
+        [
+            [
+                f"{angle}°",
+                *[
+                    f"{recovered[n][angle]} of 5 ({lost[n][angle]:.2f} m)"
+                    if recovered[n][angle]
+                    else "0 of 5"
+                    for n in recovered
+                ],
+            ]
+            for angle in next(iter(recovered.values()))
+        ],
+    )
+
+
 # --- videos -----------------------------------------------------------------
 
 
@@ -658,6 +739,7 @@ GROUPS = {
     "diagrams": diagrams,
     "dynamics": dynamics,
     "control": control,
+    "tracking": tracking,
     "videos": videos,
 }
 

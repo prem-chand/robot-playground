@@ -4,7 +4,7 @@
 
 ## The short answer
 
-The repository simulates two quadrotors in [MuJoCo](https://mujoco.org). Each one flies to a list of points in the air and holds at each point for 4 seconds. One controller flies both.
+The repository simulates two quadrotors in [MuJoCo](https://mujoco.org). Each one flies to a list of points in the air and holds at each point for 4 seconds. One controller flies both. The own model can also follow a moving target, which {doc}`05-tracking` covers.
 
 | Robot name | What it is | Mass | Control rate |
 |---|---|---|---|
@@ -71,6 +71,8 @@ A scenario names a robot, a duration and a reference. The reference here is a li
 
 Each point is (x, y, z) in metres. A nonzero seed changes the start position and heading a little. It also changes the order of the points.
 
+The repository also has two moving targets, `quadrotor.circle` and `quadrotor.figure8`. {doc}`05-tracking` covers them.
+
 ## Where the parts are
 
 | Part | File under `src/robot_pg/` | Explained in |
@@ -79,6 +81,7 @@ Each point is (x, y, z) in metres. A nonzero seed changes the start position and
 | Skydio X2 model | `robots/skydio_x2/` | {doc}`03-dynamics` |
 | State that the simulator publishes | `plant.py` | {doc}`02-frames` |
 | Controller | `controllers/quadrotor.py` | {doc}`04-control` |
+| Second controller | `controllers/quadrotor_se3.py` | {doc}`05-tracking` |
 | Flight tasks | `scenarios/quadrotor_waypoints.py`, `scenarios/x2_waypoints.py` | this chapter |
 
 Next, {doc}`02-frames` names the directions and the numbers that describe the drone.
