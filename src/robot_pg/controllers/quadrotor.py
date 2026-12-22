@@ -43,6 +43,7 @@ class QuadrotorCascade:
         rate_hz: float = 500.0,
         feedforward: int | None = None,
         tilt_first: bool = False,
+        ki: float = 0.0,
     ) -> None:
         if len(motors) != 4:
             raise ValueError("the mixer needs 4 motors")
@@ -53,6 +54,7 @@ class QuadrotorCascade:
         if feedforward not in (None, 0, 1, 2, 3, 4):
             raise ValueError("feedforward must be None or 0 to 4")
         self.feedforward, self.tilt_first = feedforward, tilt_first
+        self.ki, self._integral = ki, PositionIntegral(ki, 1.0 / rate_hz)
         ref = Waypoints.signal if feedforward is None else Lissajous.signal
         self.spec = BlockSpec(
             rate_hz,
@@ -74,10 +76,11 @@ class QuadrotorCascade:
             f"mass {mass_kg:g} inertia {self.inertia.tolist()} "
             f"motors {np.asarray(motors).tolist()} max {max_thrust_n:g} "
             f"pos {kp_pos:g} vel {kd_vel:g} speed {max_speed:g} tilt {max_tilt_rad:g} "
-            f"att {kp_att:g} rate {kd_rate:g} hz {rate_hz:g} ff {feedforward} tilt first {tilt_first}"
+            f"att {kp_att:g} rate {kd_rate:g} hz {rate_hz:g} ff {feedforward} tilt first {tilt_first} ki {ki:g}"
         )
 
-    def reset(self, seed: int) -> None: ...
+    def reset(self, seed: int) -> None:
+        self._integral.reset()
 
     def step(self, inputs: Mapping[str, Array]) -> dict[str, Array]:
         rot = rotation(inputs["base_quat"])
@@ -94,6 +97,7 @@ class QuadrotorCascade:
         if (speed := float(np.linalg.norm(want))) > self.max_speed:
             want *= self.max_speed / speed
         acc = self.kd_vel * (want + vel_ref - vel) + acc_ref
+        acc -= self._integral.step(inputs["base_pos"] - pos_ref)
         acc[2] = max(acc[2], -0.8 * GRAVITY)
         acc[2] += GRAVITY
         flat = float(np.linalg.norm(acc[:2]))
@@ -115,6 +119,30 @@ class QuadrotorCascade:
         wrench = np.array([thrust, *torque])
         thrusts = allocate(self._mix, wrench, self.max_thrust, self.tilt_first)
         return {"thrust": thrusts}
+
+
+INTEGRAL_LIMIT = 3.0  # m/s^2
+
+
+class PositionIntegral:
+    """`ki` times the integral of the position error, in m/s^2. It holds a steady
+    wind or an unknown payload. Its size stays under `INTEGRAL_LIMIT`, so a long
+    fault cannot wind it up without end."""
+
+    def __init__(self, ki: float, dt: float) -> None:
+        if ki < 0:
+            raise ValueError("ki needs a value of 0 or more")
+        self.ki, self.dt = ki, dt
+        self.value = np.zeros(3)
+
+    def reset(self) -> None:
+        self.value = np.zeros(3)
+
+    def step(self, error: Array) -> Array:
+        self.value = self.value + self.ki * self.dt * error
+        if (size := float(np.linalg.norm(self.value))) > INTEGRAL_LIMIT:
+            self.value *= INTEGRAL_LIMIT / size
+        return self.value
 
 
 def mixer(motors: Sequence[tuple[float, float, float]]) -> Array:

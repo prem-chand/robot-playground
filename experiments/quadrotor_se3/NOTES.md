@@ -44,7 +44,7 @@ Fastest speed in m/s with an RMS error below 10 cm (median of 5 seeds):
 
 | Path | cascade, clip | cascade, tilt first | SE(3), clip | SE(3), tilt first |
 |---|---|---|---|---|
-| Circle | 3.25 | 3.25 | 3.39 | **5.22** |
+| Circle | 3.25 | 3.25 | 3.34 | **5.22** |
 | Figure-eight | 4.52 | 4.98 | 4.07 | **5.81** |
 
 The motors allow 5.52 m/s on the circle.
@@ -68,7 +68,7 @@ Recoveries out of 5, and the median height lost in m:
 
 ## Surprise
 
-1. **As the paper has it, with each motor clipped, SE(3) is no better than the cascade at its limit.** It reaches 3.39 m/s on the circle against 3.25, and 4.07 on the figure-eight against 4.52.
+1. **As the paper has it, with each motor clipped, SE(3) is no better than the cascade at its limit.** It reaches 3.34 m/s on the circle against 3.25, and 4.07 on the figure-eight against 4.52.
    - SE(3) holds the wanted attitude about all three axes. On a fast path that needs yaw torque, and a rotor gives little of it (0.016 N m per N).
    - When a motor reaches its limit, the clip changes roll and pitch too, and the drone falls.
    - With tilt first, it reaches 5.22 and 5.81 m/s. The price is the heading: it is off by up to 0.66 rad at 4.5 m/s (seed 0). A forward camera would look away.

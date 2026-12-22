@@ -1,0 +1,339 @@
+{
+  "prediction": {
+    "max motor lag (ms)": {
+      "cascade": 143.5,
+      "SE(3)": 116.3
+    },
+    "max delay (ms)": {
+      "cascade": 98.7,
+      "SE(3)": 69.1
+    },
+    "max delay with 30 ms lag (ms)": {
+      "cascade": 72.7,
+      "SE(3)": 44.5
+    },
+    "offset in 1 N wind (cm)": {
+      "cascade": 12.5,
+      "SE(3)": 24.2
+    },
+    "drop with 0.2 kg unknown payload (cm)": 24.5,
+    "peak after a 1 N s push (cm)": {
+      "cascade": 28.6,
+      "SE(3)": 29.7
+    },
+    "figure-eight 2 m/s, lag 30 ms and delay 10 ms, RMS (cm)": {
+      "cascade": 0.11,
+      "SE(3)": 0.1
+    },
+    "figure-eight speed at 10 cm RMS, lag 30 ms and delay 10 ms (m/s)": {
+      "cascade": 4.59,
+      "SE(3)": 7.49
+    }
+  },
+  "max motor lag (ms)": {
+    "cascade": 140.6,
+    "SE(3)": 114.1
+  },
+  "max delay (ms)": {
+    "cascade": 96.0,
+    "SE(3)": 68.0
+  },
+  "max delay with 30 ms lag (ms)": {
+    "cascade": 70.0,
+    "SE(3)": 42.0
+  },
+  "offset in 1 N wind (cm)": {
+    "cascade, ki 0": 12.5,
+    "cascade, ki 8": 0.0,
+    "SE(3), ki 0": 24.07,
+    "SE(3), ki 8": 0.0
+  },
+  "drop with 0.2 kg unknown payload (cm)": {
+    "cascade, ki 0": 24.53,
+    "cascade, ki 8": 0.0,
+    "SE(3), ki 0": 24.53,
+    "SE(3), ki 8": 0.0
+  },
+  "peak after a 1 N s push (cm)": {
+    "cascade, ki 0": 29.19,
+    "cascade, ki 8": 28.97,
+    "SE(3), ki 0": 29.82,
+    "SE(3), ki 8": 28.79
+  },
+  "large pushes": {
+    "clean": {
+      "cascade": {
+        "5 N s": {
+          "peak (m)": 3.21,
+          "back within 10 cm (s)": 3.96,
+          "crashed, of 5": 0
+        },
+        "10 N s": {
+          "peak (m)": 11.05,
+          "back within 10 cm (s)": 8.82,
+          "crashed, of 5": 0
+        },
+        "20 N s": {
+          "peak (m)": 40.73,
+          "back within 10 cm (s)": 25.52,
+          "crashed, of 5": 0
+        },
+        "30 N s": {
+          "peak (m)": 89.07,
+          "back within 10 cm (s)": 51.55,
+          "crashed, of 5": 0
+        }
+      },
+      "cascade, tilt 1.2": {
+        "5 N s": {
+          "peak (m)": 1.73,
+          "back within 10 cm (s)": 2.68,
+          "crashed, of 5": 0
+        },
+        "10 N s": {
+          "peak (m)": 4.73,
+          "back within 10 cm (s)": 3.63,
+          "crashed, of 5": 0
+        },
+        "20 N s": {
+          "peak (m)": 13.85,
+          "back within 10 cm (s)": 9.22,
+          "crashed, of 5": 0
+        },
+        "30 N s": {
+          "peak (m)": 26.94,
+          "back within 10 cm (s)": 16.16,
+          "crashed, of 5": 0
+        }
+      },
+      "SE(3)": {
+        "5 N s": {
+          "peak (m)": 1.46,
+          "back within 10 cm (s)": 1.52,
+          "crashed, of 5": 0
+        },
+        "10 N s": {
+          "peak (m)": 3.26,
+          "back within 10 cm (s)": 2.46,
+          "crashed, of 5": 1
+        },
+        "20 N s": {
+          "peak (m)": 9.85,
+          "back within 10 cm (s)": 3.32,
+          "crashed, of 5": 0
+        },
+        "30 N s": {
+          "peak (m)": 20.56,
+          "back within 10 cm (s)": 5.19,
+          "crashed, of 5": 1
+        }
+      },
+      "SE(3), min lift": {
+        "5 N s": {
+          "peak (m)": 1.46,
+          "back within 10 cm (s)": 1.52,
+          "crashed, of 5": 0
+        },
+        "10 N s": {
+          "peak (m)": 3.1,
+          "back within 10 cm (s)": 2.42,
+          "crashed, of 5": 0
+        },
+        "20 N s": {
+          "peak (m)": 9.13,
+          "back within 10 cm (s)": 3.2,
+          "crashed, of 5": 0
+        },
+        "30 N s": {
+          "peak (m)": 18.34,
+          "back within 10 cm (s)": null,
+          "crashed, of 5": 5
+        }
+      }
+    },
+    "lag, delay and noise": {
+      "cascade": {
+        "5 N s": {
+          "peak (m)": 3.2,
+          "back within 10 cm (s)": 3.33,
+          "crashed, of 5": 0
+        },
+        "10 N s": {
+          "peak (m)": 11.03,
+          "back within 10 cm (s)": 8.15,
+          "crashed, of 5": 0
+        },
+        "20 N s": {
+          "peak (m)": 40.69,
+          "back within 10 cm (s)": 24.85,
+          "crashed, of 5": 0
+        },
+        "30 N s": {
+          "peak (m)": 88.99,
+          "back within 10 cm (s)": 50.86,
+          "crashed, of 5": 0
+        }
+      },
+      "cascade, tilt 1.2": {
+        "5 N s": {
+          "peak (m)": 1.7,
+          "back within 10 cm (s)": 2.54,
+          "crashed, of 5": 0
+        },
+        "10 N s": {
+          "peak (m)": 4.59,
+          "back within 10 cm (s)": 3.48,
+          "crashed, of 5": 0
+        },
+        "20 N s": {
+          "peak (m)": 13.52,
+          "back within 10 cm (s)": 8.36,
+          "crashed, of 5": 0
+        },
+        "30 N s": {
+          "peak (m)": 26.46,
+          "back within 10 cm (s)": 15.23,
+          "crashed, of 5": 0
+        }
+      },
+      "SE(3)": {
+        "5 N s": {
+          "peak (m)": 1.47,
+          "back within 10 cm (s)": 1.48,
+          "crashed, of 5": 0
+        },
+        "10 N s": {
+          "peak (m)": 3.35,
+          "back within 10 cm (s)": 2.46,
+          "crashed, of 5": 0
+        },
+        "20 N s": {
+          "peak (m)": 10.12,
+          "back within 10 cm (s)": 3.31,
+          "crashed, of 5": 0
+        },
+        "30 N s": {
+          "peak (m)": 20.58,
+          "back within 10 cm (s)": null,
+          "crashed, of 5": 5
+        }
+      },
+      "SE(3), min lift": {
+        "5 N s": {
+          "peak (m)": 1.47,
+          "back within 10 cm (s)": 1.48,
+          "crashed, of 5": 0
+        },
+        "10 N s": {
+          "peak (m)": 3.35,
+          "back within 10 cm (s)": 2.46,
+          "crashed, of 5": 0
+        },
+        "20 N s": {
+          "peak (m)": 9.79,
+          "back within 10 cm (s)": 3.27,
+          "crashed, of 5": 0
+        },
+        "30 N s": {
+          "peak (m)": 19.73,
+          "back within 10 cm (s)": null,
+          "crashed, of 5": 5
+        }
+      }
+    }
+  },
+  "figure-eight top speed at 10 cm RMS (m/s), per seed": {
+    "clean": {
+      "cascade": [
+        4.98,
+        4.98,
+        4.98,
+        4.98,
+        4.98
+      ],
+      "SE(3)": [
+        5.8,
+        5.8,
+        5.97,
+        5.97,
+        5.8
+      ]
+    },
+    "lag, delay and noise": {
+      "cascade": [
+        4.28,
+        4.28,
+        4.28,
+        4.28,
+        4.28
+      ],
+      "SE(3)": [
+        5.27,
+        5.27,
+        5.27,
+        5.27,
+        5.27
+      ]
+    }
+  },
+  "figure-eight 2 m/s RMS error (cm)": {
+    "clean": {
+      "cascade": 0.12,
+      "SE(3)": 0.13
+    },
+    "lag 30 ms": {
+      "cascade": 0.18,
+      "SE(3)": 0.18
+    },
+    "delay 10 ms": {
+      "cascade": 0.13,
+      "SE(3)": 0.14
+    },
+    "noise": {
+      "cascade": 0.19,
+      "SE(3)": 0.19
+    },
+    "all three": {
+      "cascade": 0.26,
+      "SE(3)": 0.25
+    },
+    "all three and ki": {
+      "cascade": 0.33,
+      "SE(3)": 0.32
+    }
+  },
+  "figure-eight 2 m/s RMS error (cm) by motor lag in ms, seed 0": {
+    "cascade": {
+      "0": 0.12,
+      "20": 0.15,
+      "40": 0.21,
+      "60": 0.29,
+      "80": 0.39,
+      "100": 0.5
+    },
+    "SE(3)": {
+      "0": 0.13,
+      "20": 0.16,
+      "40": 0.21,
+      "60": 0.29,
+      "80": 0.37,
+      "100": 0.48
+    }
+  },
+  "figure-eight 2 m/s RMS error (cm) by noise multiple, seed 0": {
+    "cascade": {
+      "0.0": 0.12,
+      "1.0": 0.17,
+      "2.0": 0.27,
+      "4.0": 0.51,
+      "8.0": 1.03
+    },
+    "SE(3)": {
+      "0.0": 0.13,
+      "1.0": 0.18,
+      "2.0": 0.28,
+      "4.0": 0.51,
+      "8.0": 1.03
+    }
+  }
+}

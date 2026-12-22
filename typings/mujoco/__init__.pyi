@@ -40,6 +40,7 @@ class mjtWrap(IntEnum):
 
 class mjtDyn(IntEnum):
     mjDYN_NONE = 0
+    mjDYN_FILTEREXACT = 3
 
 class mjtGain(IntEnum):
     mjGAIN_FIXED = 0
