@@ -10,7 +10,6 @@ from concurrent.futures import ProcessPoolExecutor
 from dataclasses import replace
 from pathlib import Path
 
-import mujoco
 import numpy as np
 from matplotlib.figure import Figure
 
@@ -186,7 +185,7 @@ def plot_error(speeds: np.ndarray, curve: np.ndarray) -> None:
     ax.axvline(bounds()[f"tilt {TILT} rad"], color=MUTED, ls="--", lw=1, label="tilt limit bound")
     ax.axhline(ERROR_LIMIT_M, color=INK, ls=":", lw=1, label="0.1 m")
     ax.set(yscale="log", xlabel="speed on the 1 m circle (m/s)", ylabel="RMS position error (m)",
-           title="Dots: MuJoCo, seed 0. Lines: linear model.")
+           title="Dots: MuJoCo, seed 0. Lines: linear model (+ snap is zero there).")
     ax.legend(fontsize=8)
     ax.grid(alpha=0.25, lw=0.5)
     fig.savefig(OUT / "error_vs_speed.png", dpi=130)
@@ -202,8 +201,11 @@ def plot_paths() -> None:
         pos = traj.signals["base_pos"][-tail:]
         ax.plot(want[:, 0], want[:, 1], color=MUTED, ls="--", lw=1, label="path")
         ax.plot(pos[:, 0], pos[:, 1], color=COLORS[n], lw=1.6, label="drone")
+        for i in range(0, tail, tail // 12):
+            ax.plot(*np.stack([want[i, :2], pos[i, :2]]).T, color=INK, lw=0.8, marker=".", ms=4)
         ax.set(title=NAMES[n], xlabel="x (m)", ylabel="y (m)", aspect="equal")
         ax.legend(fontsize=7, loc="upper right")
+    fig.suptitle("Figure-eight at 2 m/s. Black ties join the path and the drone at the same instant.")
     fig.savefig(OUT / "figure8_paths.png", dpi=130)
 
 
@@ -224,7 +226,7 @@ def plot_lock() -> None:
 def video() -> None:
     ref = figure8(2.0)
     traj = fly(ref, 4, 0)
-    model: mujoco.MjModel = ROBOTS["quadrotor"].model()
+    model = ROBOTS["quadrotor"].model()
     qpos = ROBOTS["quadrotor"].qpos(traj.signals)
     run = lab.Run(traj.time, qpos, np.zeros((len(traj), model.nv)), traj.ctrl, None)
     lab.video(model, run, OUT / "figure8.mp4")
