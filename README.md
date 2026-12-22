@@ -9,7 +9,7 @@ What the repo shows:
 - **Classical control with checks.** Damped least-squares reach on a Franka Panda, LQR on a cart-pole, and capture-point balance on a Unitree G1 humanoid. Each limit has an independent check.
 - **Learned against classical control.** A PPO policy against an LQR on the same plant, with a replay of the original torch run to 5e-8.
 - **Imitation learning.** ACT against Diffusion Policy on two LIBERO manipulation tasks, tested on the same 50 start states with 95% intervals.
-- **Quadrotor.** A cascaded position and attitude controller flies two quadrotors, including the Skydio X2. [The model and the control law](docs/quadrotor.md) are written down.
+- **Quadrotor.** A cascaded position and attitude controller flies two quadrotors, including the Skydio X2. [The drone, step by step](docs/drone/index.md) explains the model and the control law in order.
 - **Reproducible runs.** Each run has a content hash over the MuJoCo version, the compiled model, the controller graph and the seed.
 
 | Panda, damped least-squares reach | Cart-pole, LQR: recovers from a push |
@@ -84,6 +84,12 @@ uv run --extra dev ruff check
 uv run --extra dev pyright
 ```
 
+To build the drone docs as a website, then open `docs/drone/_build/index.html`:
+
+```sh
+uv run --extra docs sphinx-build -W docs/drone docs/drone/_build
+```
+
 ## Layout
 
 | Path | Contents |
@@ -92,6 +98,7 @@ uv run --extra dev pyright
 | `src/robot_pg/robots/` | Robot models: cart-pole, the prototype cart-pole (`cartpole_playground`), diff-drive, Panda, Unitree G1 |
 | `experiments/<name>/` | One script, `NOTES.md`, results, plots and videos for each experiment |
 | `imitation/` | ACT against Diffusion Policy with LeRobot: runner, notebook, eval timing, results table |
+| `docs/drone/` | The drone docs website and the script that makes its figures |
 | `tests/` | Unit tests |
 
 ## Credits

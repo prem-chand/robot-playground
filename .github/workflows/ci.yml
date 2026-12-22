@@ -19,8 +19,9 @@ jobs:
       - uses: astral-sh/setup-uv@v10.4.1
         with:
           enable-cache: true
-      - run: uv sync --locked --extra dev --extra viz --extra rl
+      - run: uv sync --locked --extra dev --extra viz --extra rl --extra docs
       - run: uv run --no-sync robot-pg doctor
       - run: uv run --no-sync pytest -q
       - run: uv run --no-sync ruff check
       - run: uv run --no-sync pyright
+      - run: uv run --no-sync sphinx-build -W --keep-going docs/drone docs/drone/_build

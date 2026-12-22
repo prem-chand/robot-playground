@@ -13,3 +13,4 @@ __pycache__/
 /.audit/
 /docs/lab-audit.md
 /orca.yaml
+/docs/drone/_build/
