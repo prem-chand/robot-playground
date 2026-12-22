@@ -21,7 +21,7 @@ The four layers. They all run once in each control step.
 
 The code is one method, `QuadrotorCascade.step`. The sections below show it in order.
 
-This chapter covers the waypoint case, where `feedforward` is `None`. The target is then a still point, so its velocity, acceleration, jerk and snap (`vel_ref`, `acc_ref`, `jerk_ref`, `snap_ref` in the code) are zero. A later chapter on trajectory tracking uses them.
+This chapter covers the waypoint case, where `feedforward` is `None`. The target is then a still point, so its velocity, acceleration, jerk and snap (`vel_ref`, `acc_ref`, `jerk_ref`, `snap_ref` in the code) are zero. {doc}`05-tracking` uses them.
 
 ## Position
 
@@ -176,3 +176,5 @@ Both disturbances settle at the predicted offset.
 - It reads the exact state, with no noise and no delay.
 - It holds the heading at zero.
 - It has no integral term.
+
+Next, {doc}`05-tracking` moves the target.

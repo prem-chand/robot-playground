@@ -13,13 +13,14 @@ Read the chapters in order. Each chapter uses only what came before it.
 02-frames
 03-dynamics
 04-control
+05-tracking
 ```
 
 ## How a chapter works
 
 A chapter starts with one question. It answers in plain words first. Then it shows a figure, the equations, the code and a measured result.
 
-The code blocks come straight from the source files, so they match the repository. A script, `docs/drone/make_figures.py`, makes each figure, video and result table from the simulator.
+The code blocks come straight from the source files, so they match the repository. A script, `docs/drone/make_figures.py`, makes the figures, videos and result tables from the simulator. The results in chapter 5 come from the scripts in `experiments/`.
 
 ## Chapters that are not written yet
 
@@ -27,7 +28,6 @@ These chapters follow when the work exists. A chapter gets written only when its
 
 | Chapter | Question |
 |---|---|
-| 5. Trajectory tracking | How well does the drone follow a moving target, and where does it break? |
 | 6. Planning | How does the drone fly through hoops and around obstacles? |
 | 7. Vision | How does the drone find hoops and obstacles with a camera? |
 | 8. Results and limits | What works, what does not, and why? |
