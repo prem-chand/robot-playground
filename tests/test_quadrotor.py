@@ -309,3 +309,20 @@ def test_integral_gain_removes_the_offset_of_a_steady_wind(kind: str):
     extra = (4 * 12 + 8) / 60 if kind == "se3" else 0.0
     assert offsets[0] == pytest.approx((1 + extra) / 8.0, abs=3e-3)
     assert abs(offsets[1]) < 5e-3
+
+
+@pytest.mark.parametrize("min_lift", [None, 0.2])
+def test_se3_min_lift_keeps_the_drone_upright(min_lift):
+    """A push makes the paper's law want a force that points down."""
+    ctl = GeometricSE3(1.0, (0.01, 0.01, 0.02), MOTORS, 8.0, min_lift=min_lift)
+    ref = np.zeros((5, 3))
+    ref[0] = (0.0, 0.0, 5.0)
+    run = lab.rollout(
+        ROBOTS["quadrotor"].model(),
+        lambda obs: ctl.step({**obs, "ref_flat": ref})["thrust"],
+        2.0,
+        qpos0=np.array([0.0, 0.0, 5.0, 1.0, 0.0, 0.0, 0.0]),
+        pushes=[lab.Push("x2", 0.0, 0.1, (100.0, 0.0, 50.0))],
+    )
+    lowest = min(rotation(q)[2, 2] for q in run.qpos[:, 3:7])
+    assert (lowest > 0.0) == (min_lift is not None)

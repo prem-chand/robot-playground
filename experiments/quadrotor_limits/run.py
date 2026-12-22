@@ -1,6 +1,8 @@
 """Quadrotor limits: motor lag, control delay, wind, payload, pushes and sensor noise.
 
 uv run --extra dev --extra viz python experiments/quadrotor_limits/run.py
+
+`--predict` prints the linear model. `--pushes` redoes only the large pushes.
 """
 
 import json
@@ -35,9 +37,15 @@ LAG_S, DELAY_S = 0.03, 0.01
 NOISE = {"base_pos": 0.005, "base_linvel_body": 0.02, "attitude": 0.005, "base_angvel_body": 0.01}
 KINDS = ("cascade", "SE(3)")
 COLORS = {"cascade": "#eb6834", "SE(3)": "#2a78d6"}
+NOMINAL = {"lag_s": LAG_S, "delay_s": DELAY_S, "noise": 1.0}
 PUSHES = (5.0, 10.0, 20.0, 30.0)
-# Name, controller, and cascade tilt limit in rad.
-PUSHED = {"cascade": ("cascade", 0.5), "cascade, tilt 1.2": ("cascade", 1.2), "SE(3)": ("SE(3)", 0.5)}
+# Name, and the controller settings under a large push.
+PUSHED = {
+    "cascade": {"kind": "cascade"},
+    "cascade, tilt 1.2": {"kind": "cascade", "tilt": 1.2},
+    "SE(3)": {"kind": "SE(3)"},
+    "SE(3), min lift": {"kind": "SE(3)", "min_lift": 0.2},
+}
 HOVER = Lissajous((0.0, 0.0, 1.0), (0.0, 0.0, 0.0), (1, 1, 1), (0.0, 0.0, 0.0), 1.0, 1.0)
 
 
@@ -56,13 +64,14 @@ class Case:
     push_ns: float = 0.0
     tilt: float = 0.5
     tilt_first: bool = False
+    min_lift: float | None = None
 
 
 def block(case: Case) -> QuadrotorCascade | GeometricSE3:
     """The controller does not know about a payload. SE(3) has no tilt limit and
     always keeps roll and pitch first when the motors saturate."""
     if case.kind == "SE(3)":
-        return GeometricSE3(MASS, INERTIA, MOTORS, MAX_THRUST, ki=case.ki)
+        return GeometricSE3(MASS, INERTIA, MOTORS, MAX_THRUST, ki=case.ki, min_lift=case.min_lift)
     return QuadrotorCascade(
         MASS, INERTIA, MOTORS, MAX_THRUST, feedforward=4, ki=case.ki,
         max_tilt_rad=case.tilt, tilt_first=case.tilt_first,
@@ -255,13 +264,14 @@ def peak(case: Case) -> float:
     return float(err[round(2.0 / DT) :].max())
 
 
-def pushed(case: Case) -> tuple[float, float]:
-    """Peak distance in m after the push, and the seconds from the push until the
-    drone stays within 10 cm. Infinite if it crashes or takes more than 58 s."""
+def pushed(case: Case) -> tuple[float, float, bool]:
+    """Peak distance in m after the push, the seconds from the push until the drone
+    stays within 10 cm, and whether it hit the floor. The time is infinite after a
+    crash or if the return takes more than 58 s."""
     run, err = fly(case, HOVER, 60.0)
     if run.failed or err[-1] > 0.1:
-        return float(err.max()), math.inf
-    return float(err.max()), float(np.flatnonzero(err > 0.1)[-1] * DT - 2.0)
+        return float(err.max()), math.inf, run.failed
+    return float(err.max()), float(np.flatnonzero(err > 0.1)[-1] * DT - 2.0), False
 
 
 def rms(case: Case, speed: float = 2.0) -> float:
@@ -282,13 +292,39 @@ def top_speed(case: Case) -> float:
     return lo
 
 
+def large_pushes(pool: ProcessPoolExecutor) -> dict:
+    table: dict = {}
+    for label, extra in (("clean", {}), ("lag, delay and noise", NOMINAL)):
+        table[label] = {}
+        for name, settings in PUSHED.items():
+            rows = {}
+            for push in PUSHES:
+                cases = [Case(seed=s, push_ns=push, **settings, **extra) for s in SEEDS]
+                peaks, backs, crashed = zip(*pool.map(pushed, cases), strict=True)
+                back = median(list(backs))
+                rows[f"{push:g} N s"] = {
+                    "peak (m)": round(median(list(peaks)), 2),
+                    "back within 10 cm (s)": round(back, 2) if math.isfinite(back) else None,
+                    "crashed, of 5": sum(crashed),
+                }
+            table[label][name] = rows
+    return table
+
+
 def median(values: list[float]) -> float:
     return round(float(np.median(values)), 4)
 
 
+def pushes_only() -> None:
+    result = json.loads((OUT / "result.json").read_text())
+    with ProcessPoolExecutor(WORKERS) as pool:
+        result["large pushes"] = large_pushes(pool)
+    (OUT / "result.json").write_text(json.dumps(result, indent=2) + "\n")
+    print(json.dumps(result["large pushes"], indent=2))
+
+
 def main() -> None:
     result: dict = {"prediction": predictions()}
-    nominal = {"lag_s": LAG_S, "delay_s": DELAY_S, "noise": 1.0}
     with ProcessPoolExecutor(WORKERS) as pool:
         for name, fn in (("max motor lag (ms)", lag_limit), ("max delay (ms)", delay_limit)):
             got = iter(pool.map(fn, *zip(*[(k, s) for k in KINDS for s in SEEDS], strict=True)))
@@ -311,25 +347,11 @@ def main() -> None:
                     table[f"{kind}, ki {ki:g}"] = round(100 * median(list(pool.map(fn, cases))), 2)
             result[name] = table
 
-        table = {}
-        for label, extra in (("clean", {}), ("lag, delay and noise", nominal)):
-            table[label] = {}
-            for name, (kind, tilt) in PUSHED.items():
-                rows = {}
-                for push in PUSHES:
-                    cases = [Case(kind, s, push_ns=push, tilt=tilt, **extra) for s in SEEDS]
-                    peaks, backs = zip(*pool.map(pushed, cases), strict=True)
-                    back = median(list(backs))
-                    rows[f"{push:g} N s"] = {
-                        "peak (m)": round(median(list(peaks)), 2),
-                        "back within 10 cm (s)": round(back, 2) if math.isfinite(back) else None,
-                    }
-                table[label][name] = rows
-        result["large pushes"] = table
+        result["large pushes"] = large_pushes(pool)
 
         best = {"cascade": {"tilt": 1.2, "tilt_first": True}, "SE(3)": {}}
         table = {}
-        for label, extra in (("clean", {}), ("lag, delay and noise", nominal)):
+        for label, extra in (("clean", {}), ("lag, delay and noise", NOMINAL)):
             table[label] = {}
             for kind in KINDS:
                 cases = [Case(kind, s, **extra, **best[kind]) for s in SEEDS]
@@ -341,8 +363,8 @@ def main() -> None:
             "lag 30 ms": {"lag_s": LAG_S},
             "delay 10 ms": {"delay_s": DELAY_S},
             "noise": {"noise": 1.0},
-            "all three": nominal,
-            "all three and ki": nominal | {"ki": KI},
+            "all three": NOMINAL,
+            "all three and ki": NOMINAL | {"ki": KI},
         }
         result["figure-eight 2 m/s RMS error (cm)"] = {
             label: {
@@ -355,6 +377,10 @@ def main() -> None:
         lags = (0.0, 0.02, 0.04, 0.06, 0.08, 0.1)
         by_noise = {k: list(pool.map(rms, [Case(k, noise=n) for n in noises])) for k in KINDS}
         by_lag = {k: list(pool.map(rms, [Case(k, lag_s=v) for v in lags])) for k in KINDS}
+        result["figure-eight 2 m/s RMS error (cm) by motor lag in ms, seed 0"] = {
+            k: {f"{1e3 * v:g}": round(100 * e, 2) for v, e in zip(lags, by_lag[k], strict=True)}
+            for k in KINDS
+        }
         result["figure-eight 2 m/s RMS error (cm) by noise multiple, seed 0"] = {
             k: dict(zip(map(str, noises), [round(100 * v, 2) for v in by_noise[k]], strict=True))
             for k in KINDS
@@ -375,10 +401,10 @@ def plot(lags, by_lag, noises, by_noise) -> None:
         left.plot(1e3 * np.array(lags), 100 * np.array(by_lag[kind]), "o", color=color,
                   label=f"{kind}, MuJoCo")
         right.plot(noises, 100 * np.array(by_noise[kind]), "o-", color=color, label=kind)
-    left.set(xlabel="motor lag (ms)", ylabel="RMS error (cm)", yscale="log",
+    left.set(xlabel="motor lag (ms)", ylabel="RMS error (cm)", ylim=(0, None),
              title="Figure-eight at 2 m/s")
     right.set(xlabel="sensor noise (multiple of the assumed level)", ylabel="RMS error (cm)",
-              yscale="log", title="Figure-eight at 2 m/s")
+              ylim=(0, None), title="Figure-eight at 2 m/s")
     for ax in (left, right):
         ax.legend(fontsize=8)
         ax.grid(alpha=0.25, lw=0.5)
@@ -389,5 +415,7 @@ if __name__ == "__main__":
     ROBOTS["quadrotor"].model()
     if "--predict" in sys.argv:
         print(json.dumps(predictions(), indent=2))
+    elif "--pushes" in sys.argv:
+        pushes_only()
     else:
         main()

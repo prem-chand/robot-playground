@@ -4,6 +4,7 @@ The extended paper is arXiv 1003.2005. The paper has its z axis down. Here z is
 up, so the signs of gravity and of the thrust axis differ.
 """
 
+import math
 from collections.abc import Mapping, Sequence
 
 import numpy as np
@@ -32,6 +33,9 @@ class GeometricSE3:
     singular when the wanted force is zero or lies along the heading.
 
     `ki` in N/(m s) adds a plain position integral, which the paper does not have.
+    `min_lift` keeps the upward part of the wanted force at or above that part of
+    the weight, so the law never asks the drone to turn upside down. The paper
+    does not have it either.
 
     The paper assumes that any thrust and torque are possible. Real motors have
     limits, so the block adds two things. The model behind the wanted rates uses
@@ -52,6 +56,7 @@ class GeometricSE3:
         rate_hz: float = 500.0,
         tilt_first: bool = True,
         ki: float = 0.0,
+        min_lift: float | None = None,
     ) -> None:
         if len(motors) != 4:
             raise ValueError("the mixer needs 4 motors")
@@ -64,6 +69,7 @@ class GeometricSE3:
         self.kr = 60.0 * float(self.inertia[0]) if kr is None else kr
         self.kw = 12.0 * float(self.inertia[0]) if kw is None else kw
         self._mix, self.tilt_first = mixer(motors), tilt_first
+        self.min_lift = min_lift
         self.ki, self._integral = ki, PositionIntegral(ki / mass_kg, 1.0 / rate_hz)
         self.spec = BlockSpec(
             rate_hz,
@@ -79,7 +85,8 @@ class GeometricSE3:
         self.digest = (
             f"mass {mass_kg:g} inertia {self.inertia.tolist()} "
             f"motors {np.asarray(motors).tolist()} max {max_thrust_n:g} "
-            f"kx {self.kx:g} kv {self.kv:g} kr {self.kr:g} kw {self.kw:g} hz {rate_hz:g} tilt first {tilt_first} ki {ki:g}"
+            f"kx {self.kx:g} kv {self.kv:g} kr {self.kr:g} kw {self.kw:g} hz {rate_hz:g} tilt first {tilt_first} ki {ki:g} "
+            f"min lift {min_lift}"
         )
 
     def reset(self, seed: int) -> None:
@@ -96,6 +103,10 @@ class GeometricSE3:
         # The wanted force, eq. of the thrust magnitude and of b3c.
         pull = m * self._integral.step(ex)
         force = -kx * ex - kv * ev - pull + m * (GRAVITY * Z + acc_ref)
+        floor = -math.inf if self.min_lift is None else self.min_lift * m * GRAVITY
+        low = force[2] < floor
+        if low:
+            force[2] = floor
         axis = rot[:, 2]
         thrust = float(force @ axis)
 
@@ -108,9 +119,13 @@ class GeometricSE3:
         given = min(max(thrust, 0.0), 4 * self.max_thrust)
         ea = given / m * axis - GRAVITY * Z - acc_ref
         d_force = -kx * ev - kv * ea - self.ki * ex + m * jerk_ref
+        if low:
+            d_force[2] = 0.0
         d_thrust = d_force @ axis + force @ d_axis
         ej = (d_thrust * (given == thrust) * axis + given * d_axis) / m - jerk_ref
         dd_force = -kx * ea - kv * ej - self.ki * ev + m * snap_ref
+        if low:
+            dd_force[2] = 0.0
         want, d_want, dd_want = heading_frame(force, d_force, dd_force)
 
         spin = _vee(want.T @ d_want)
