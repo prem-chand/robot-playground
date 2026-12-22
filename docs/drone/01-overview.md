@@ -71,6 +71,8 @@ A scenario names a robot, a duration and a reference. The reference here is a li
 
 Each point is (x, y, z) in metres. A nonzero seed changes the start position and heading a little. It also changes the order of the points.
 
+The repository also has two moving targets, `quadrotor.circle` and `quadrotor.figure8`. A later chapter covers them.
+
 ## Where the parts are
 
 | Part | File under `src/robot_pg/` | Explained in |

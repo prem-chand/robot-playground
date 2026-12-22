@@ -17,7 +17,7 @@ from scipy.signal import StateSpace, lsim
 
 from robot_pg import lab
 from robot_pg.controllers import drive
-from robot_pg.controllers.quadrotor import GRAVITY, QuadrotorCascade
+from robot_pg.controllers.quadrotor import GRAVITY, QuadrotorCascade, body_inertia
 from robot_pg.robots import ROBOTS, Episode
 from robot_pg.scenarios import SCENARIOS, Scenario, Waypoints
 
@@ -70,7 +70,7 @@ def cascade_for(name: str, model: mujoco.MjModel) -> QuadrotorCascade:
         motors.append((float(x), float(y), float(model.actuator_gear[i, 5])))
     return QuadrotorCascade(
         float(body.subtreemass[0]),
-        body.inertia.copy(),
+        body_inertia(model, "x2"),
         motors,
         float(model.actuator_ctrlrange[0, 1]),
         rate_hz=1 / model.opt.timestep,
@@ -229,10 +229,7 @@ def models_table() -> None:
     for name in ROBOT_SCENARIO:
         model = ROBOTS[name].model()
         body = model.body("x2")
-        rot = np.zeros(9)
-        mujoco.mju_quat2Mat(rot, body.iquat)
-        rot = rot.reshape(3, 3)
-        inertia = np.diag(rot @ np.diag(body.inertia) @ rot.T)
+        inertia = body_inertia(model, "x2")
         sites = [model.site_pos[model.actuator_trnid[i, 0]] for i in range(model.nu)]
         mass = float(body.subtreemass[0])
         top = float(model.actuator_ctrlrange[0, 1])

@@ -21,6 +21,8 @@ The four layers. They all run once in each control step.
 
 The code is one method, `QuadrotorCascade.step`. The sections below show it in order.
 
+This chapter covers the waypoint case, where `feedforward` is `None`. The target is then a still point, so its velocity, acceleration, jerk and snap (`vel_ref`, `acc_ref`, `jerk_ref`, `snap_ref` in the code) are zero. A later chapter on trajectory tracking uses them.
+
 ## Position
 
 The distance to the target sets a wanted velocity $v^*$. Its size is limited to $v_{max}$. The velocity error then sets a wanted acceleration $a$, and gravity is added so that the drone can hover.
@@ -35,7 +37,7 @@ The vertical part of $k_v (v^* - v)$ stays above $-0.8 g$. The thrust therefore 
 
 ```{literalinclude} ../../src/robot_pg/controllers/quadrotor.py
 :language: python
-:start-at: rot = _rotation
+:start-at: rot = rotation
 :end-before: flat =
 :dedent:
 ```
@@ -69,7 +71,7 @@ $$
 \tau = J \big(-k_R e_R - k_\omega \omega\big) + \omega \times J \omega
 $$
 
-The last term cancels the same term in {eq}`rotation`. The law does not use the rate of the wanted attitude, because the target does not move smoothly.
+The last term cancels the same term in {eq}`rotation`. For a waypoint, the wanted attitude has no rate, so `spin` and `spin_rate` in the code are zero.
 
 ```{literalinclude} ../../src/robot_pg/controllers/quadrotor.py
 :language: python
@@ -80,16 +82,21 @@ The last term cancels the same term in {eq}`rotation`. The law does not use the 
 
 ## Mixer
 
-The mixer solves {eq}`mixing` for the thrusts. The block builds the matrix from the motor positions and inverts it once. It then clips each thrust to what the motor can give.
+The mixer solves {eq}`mixing` for the thrusts. The function `mixer` builds the matrix from the motor positions and inverts it once. The function `allocate` then keeps each thrust inside what the motor can give.
 
 ```{literalinclude} ../../src/robot_pg/controllers/quadrotor.py
 :language: python
 :start-at: wrench =
-:end-before: def _rotation
+:end-before: def mixer
 :dedent:
 ```
 
-When one motor hits its limit, the clipped thrusts no longer give the wanted force and torque. The block does not correct for this.
+```{literalinclude} ../../src/robot_pg/controllers/quadrotor.py
+:language: python
+:pyobject: allocate
+```
+
+By default, `tilt_first` is off and each thrust is clipped alone. When one motor hits its limit, the four thrusts then no longer give the wanted force and torque. With `tilt_first` on, the block keeps roll and pitch first and gives yaw what is left. The results below use the default.
 
 ## The gains
 
@@ -165,8 +172,7 @@ Both disturbances settle at the predicted offset.
 
 ## Limits of this controller
 
-- It takes points, not a path. It has no target velocity or acceleration, so it lags behind a moving target.
+- With waypoints, it has no target velocity or acceleration, so it would lag behind a moving target.
 - It reads the exact state, with no noise and no delay.
 - It holds the heading at zero.
 - It has no integral term.
-- **Known fault on the X2.** The test builds the controller with the X2 inertia in the wrong axes. MuJoCo stores that inertia in a rotated frame, and the test uses it as if it were in the body frame. The torque gains are therefore 1.66 times too high in roll, 1.44 times too high in pitch and 0.42 of the wanted value in yaw. The waypoint test still passes. The X2 results above include this fault.
