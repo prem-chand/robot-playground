@@ -5,13 +5,14 @@
 
 ## 1. What this adds
 
-This page describes the quadrotor in the repository. It has two models, one controller block, and two reference types.
+This page describes the quadrotor in the repository. It has two models, two controller blocks, and two reference types.
 
 | Item | Where |
 |---|---|
 | Own model, 1 kg, robot `quadrotor` | `robots/quadrotor/quadrotor.xml` |
 | Skydio X2 from MuJoCo Menagerie, robot `x2` | `robots/skydio_x2/` (vendored) |
 | Controller block `QuadrotorCascade` | `controllers/quadrotor.py` |
+| Controller block `GeometricSE3` | `controllers/quadrotor_se3.py` |
 | Waypoint reference `Waypoints` | `scenarios/__init__.py` |
 | Path reference `Lissajous` (circle, figure-eight) | `scenarios/__init__.py` |
 | Scenarios `quadrotor.waypoints`, `quadrotor.circle`, `quadrotor.figure8`, `x2.waypoints` | `scenarios/` |
@@ -63,7 +64,34 @@ A quadrotor is differentially flat (Mellinger and Kumar, 2011). The path and its
 
 The position and attitude gains are the same for both models. Only the mass, inertia, motor layout, thrust limit and block rate change.
 
-## 5. Results
+**Motor limits.** A wanted wrench can need a thrust below 0 or above the limit. By default each motor is clipped alone, which changes all four parts of the wrench. With `tilt_first=True` the motors keep roll and pitch. The total thrust moves to make room for them, and yaw gets what is left (`allocate`). Yaw costs the most motor range, because the reaction torque per newton is small, and yaw does not move the drone.
+
+## 5. The SE(3) controller
+
+`GeometricSE3` is the tracking controller of Lee, Leok and McClamroch, "Geometric tracking control of a quadrotor UAV on SE(3)" (CDC 2010, arXiv 1003.2005). It reads `ref_flat`. The paper has the z axis down. The equations here have z up.
+
+Let `x` be the position, `v` the world velocity, `R` the body-to-world matrix, `W` the body angular velocity, and `x_d` the path. The errors are `e_x = x - x_d` and `e_v = v - v_d`.
+
+1. **Force.** `F = -k_x e_x - k_v e_v + m g z + m a_d`. The total thrust is `f = F . (R z)`.
+2. **Wanted attitude.** `b3 = F / |F|`. With the heading `h`, `b2 = (b3 x h) / |b3 x h|` and `b1 = b2 x b3`. Then `R_c = [b1, b2, b3]`.
+3. **Wanted rates.** `W_c = vee(R_c^T R_c')` and `W_c' = vee(R_c^T R_c'' - W_c^ W_c^)`, where `^` gives the skew matrix of a vector. `R_c'` and `R_c''` need `F'` and `F''`, which hold the acceleration and jerk of the drone. The block takes both from the model of the drone, not from a sensor.
+4. **Errors.** `e_R = 1/2 vee(R_c^T R - R^T R_c)` and `e_W = W - R^T R_c W_c`.
+5. **Moment.** `M = -k_R e_R - k_W e_W + W x J W - J (W^ R^T R_c W_c - R^T R_c W_c')`.
+
+The default gains are `k_x = 8 m`, `k_v = 4 m`, `k_R = 60 J_x` and `k_W = 12 J_x`. They give the same small-signal roll, pitch and position response as the cascade. The paper uses one `k_R` for all axes, so the yaw gain per inertia is half that of the cascade.
+
+How it differs from the cascade:
+
+| | `QuadrotorCascade` | `GeometricSE3` |
+|---|---|---|
+| Speed and tilt limits | yes | none |
+| Waypoints | yes | no, it needs a path with derivatives |
+| Wanted rates | from the path only, thrust axis only | from the closed loop, all three axes |
+| Motor limits | clip, by default | tilt first, by default |
+
+The force must not be zero or lie along the heading, or `R_c` has no value. [The comparison](../experiments/quadrotor_se3/NOTES.md) flies both controllers on the same paths and from a large tilt.
+
+## 6. Results
 
 Each run flies a 20 s waypoint scenario. The error is the distance to the waypoint at the end of each 4 s hold.
 
@@ -79,7 +107,7 @@ An earlier version of the X2 test passed the principal-frame inertia. That gave 
 
 For paths, [the tracking experiment](../experiments/quadrotor_tracking/NOTES.md) measures the error for each feedforward level and the top speed on a circle.
 
-## 6. Limits
+## 7. Limits
 
 - The thrust follows the command with no lag. A real rotor has a time constant, so the real bandwidth is lower.
 - The controller has no integral term. A constant disturbance, such as wind, leaves an offset.

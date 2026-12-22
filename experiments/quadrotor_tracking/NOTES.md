@@ -68,11 +68,11 @@ With position feedback only, the drone stays near the path but flies late. `figu
 ![lock-up](lock_up.png)
 
 2. **With + jerk, the drone beats the speed bound: 2.49 m/s against 2.32.** The tilt limit bounds the command, not the drone. At 2.49 m/s the drone tilts 0.56 rad (seed 0).
-3. **With + snap, the drone stops far short of the bound at 1.2 rad: 3.25 m/s against 5.02.** At 3.2 m/s the motors are not saturated. The drone flies 7 cm low and its yaw is off by up to 0.52 rad (seed 0).
-   - A likely cause (inferred, not tested): the desired attitude turns about the thrust axis on a tilted circle, and the feedforward leaves that rate out. The full SE(3) controller of Lee, Leok and McClamroch includes it.
+3. **With + snap, the drone stops far short of the bound at 1.2 rad: 3.25 m/s against 5.02.** At 3.2 m/s the motors are not saturated. The drone flies 7 cm low, and its attitude is up to 0.42 rad from the one the path needs, mostly about the thrust axis (seed 0).
+   - The cause is in the feedforward. It gives the rate of the thrust axis only, and leaves out the turn about that axis. On a tilted circle that turn also moves the roll and pitch rates that the drone needs.
+   - The SE(3) controller of Lee, Leok and McClamroch has the full terms. At 3.2 m/s its error is 4 mm, against 90 mm here. See [the comparison](../quadrotor_se3/NOTES.md).
 4. **The predictions were low for + jerk and wrong for + snap.** The guess was 2.2 m/s for + jerk at 0.5 rad (measured 2.49). It was 2.1 and 4.5 m/s for + snap (measured 2.33 and 3.25).
 
 ## Next extension
 
-- Compare the Lee, Leok and McClamroch controller on the same paths.
 - Add motor lag, sensor noise, wind and pushes, and find the top speed again.

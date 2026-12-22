@@ -10,8 +10,12 @@ from robot_pg.controllers import drive
 from robot_pg.controllers.quadrotor import (
     GRAVITY,
     QuadrotorCascade,
+    allocate,
     body_inertia,
+    mixer,
+    rotation,
 )
+from robot_pg.controllers.quadrotor_se3 import GeometricSE3, heading_frame
 from robot_pg.plant import parse_model
 from robot_pg.robots import ROBOTS
 from robot_pg.scenarios import SCENARIOS, Lissajous, Scenario, Waypoints
@@ -192,3 +196,60 @@ def test_feedforward_rejects_an_unknown_level():
 def test_body_inertia_is_in_the_body_frame():
     model = ROBOTS["x2"].model()
     assert_allclose(body_inertia(model, "x2"), [0.03665, 0.02541, 0.06053], atol=1e-5)
+
+
+def test_se3_hover_thrust_is_weight_over_four():
+    block = GeometricSE3(1.0, (0.01, 0.01, 0.02), MOTORS, 8.0)
+    inputs = hover_inputs()
+    ref = np.zeros((5, 3))
+    ref[0] = inputs.pop("ref_position")
+    out = block.step({**inputs, "ref_flat": ref})["thrust"]
+    assert_allclose(out, GRAVITY / 4, atol=1e-12)
+
+
+def test_heading_frame_rates_match_finite_differences():
+    c = np.array([[1.0, -2.0, 9.0], [2.0, 1.0, -1.0], [-1.0, 3.0, 2.0]])
+
+    def frame(t: float) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+        return heading_frame(
+            c[0] + c[1] * t + c[2] * t * t / 2, c[1] + c[2] * t, c[2]
+        )
+
+    h = 1e-5
+    rot, d_rot, dd_rot = frame(0.3)
+    assert_allclose(rot.T @ rot, np.eye(3), atol=1e-12)
+    assert_allclose((frame(0.3 + h)[0] - frame(0.3 - h)[0]) / (2 * h), d_rot, atol=1e-8)
+    assert_allclose((frame(0.3 + h)[1] - frame(0.3 - h)[1]) / (2 * h), dd_rot, atol=1e-8)
+
+
+def test_se3_follows_a_fast_circle_in_full_attitude():
+    robot = ROBOTS["quadrotor"]
+    episode = robot.episode(SCENARIOS["quadrotor.circle"], 0)
+    block = GeometricSE3(1.0, (0.01, 0.01, 0.02), MOTORS, 8.0)
+    traj = drive(episode.model(), episode, {"fly": block}, ("thrust",), 12.0)
+    ref = episode.reference
+    assert isinstance(ref, Lissajous)
+    path = ref.values(np.arange(len(traj)), traj.dt)
+    tail = range(int(6.0 / traj.dt), len(traj), 25)
+    for i in tail:
+        force = path[i, 2] + GRAVITY * np.array([0.0, 0.0, 1.0])
+        want = heading_frame(force, np.zeros(3), np.zeros(3))[0]
+        got = rotation(traj.signals["base_quat"][i])
+        assert np.abs(got - want).max() < 0.01
+        assert np.linalg.norm(traj.signals["base_pos"][i] - path[i, 0]) < 0.01
+
+
+def test_tilt_first_allocation_gives_up_yaw_before_roll_and_pitch():
+    mix = mixer(MOTORS)
+    wrench = np.array([20.0, 0.5, -0.4, 1.0])
+    got = np.linalg.inv(mix) @ allocate(mix, wrench, 8.0, True)
+    assert_allclose(got[:3], wrench[:3], atol=1e-12)
+    assert 0 < got[3] < wrench[3]
+    free = np.array([10.0, 0.05, -0.04, 0.02])
+    assert_allclose(allocate(mix, free, 8.0, True), allocate(mix, free, 8.0, False))
+
+
+def test_tilt_first_allocation_keeps_torque_with_no_thrust_asked():
+    mix = mixer(MOTORS)
+    got = np.linalg.inv(mix) @ allocate(mix, np.array([-5.0, 0.3, 0.0, 0.0]), 8.0, True)
+    assert_allclose(got[1:], [0.3, 0.0, 0.0], atol=1e-12)

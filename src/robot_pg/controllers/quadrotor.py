@@ -42,6 +42,7 @@ class QuadrotorCascade:
         kd_rate: float = 12.0,
         rate_hz: float = 500.0,
         feedforward: int | None = None,
+        tilt_first: bool = False,
     ) -> None:
         if len(motors) != 4:
             raise ValueError("the mixer needs 4 motors")
@@ -51,7 +52,7 @@ class QuadrotorCascade:
             raise ValueError("the tilt limit must be between 0 and pi/2 rad")
         if feedforward not in (None, 0, 1, 2, 3, 4):
             raise ValueError("feedforward must be None or 0 to 4")
-        self.feedforward = feedforward
+        self.feedforward, self.tilt_first = feedforward, tilt_first
         ref = Waypoints.signal if feedforward is None else Lissajous.signal
         self.spec = BlockSpec(
             rate_hz,
@@ -68,19 +69,18 @@ class QuadrotorCascade:
         self.max_thrust = max_thrust_n
         self.kp_pos, self.kd_vel, self.max_speed = kp_pos, kd_vel, max_speed
         self.max_tilt, self.kp_att, self.kd_rate = max_tilt_rad, kp_att, kd_rate
-        x, y, c = np.asarray(motors, dtype=np.float64).T
-        self._mix = np.linalg.inv(np.stack([np.ones(4), y, -x, c]))
+        self._mix = mixer(motors)
         self.digest = (
             f"mass {mass_kg:g} inertia {self.inertia.tolist()} "
             f"motors {np.asarray(motors).tolist()} max {max_thrust_n:g} "
             f"pos {kp_pos:g} vel {kd_vel:g} speed {max_speed:g} tilt {max_tilt_rad:g} "
-            f"att {kp_att:g} rate {kd_rate:g} hz {rate_hz:g} ff {feedforward}"
+            f"att {kp_att:g} rate {kd_rate:g} hz {rate_hz:g} ff {feedforward} tilt first {tilt_first}"
         )
 
     def reset(self, seed: int) -> None: ...
 
     def step(self, inputs: Mapping[str, Array]) -> dict[str, Array]:
-        rot = _rotation(inputs["base_quat"])
+        rot = rotation(inputs["base_quat"])
         vel = rot @ inputs["base_linvel_body"]
         level = self.feedforward
         if level is None:
@@ -113,14 +113,41 @@ class QuadrotorCascade:
             accel += rot.T @ spin_rate
         torque = self.inertia * accel + np.cross(rate, self.inertia * rate)
         wrench = np.array([thrust, *torque])
-        return {"thrust": np.clip(self._mix @ wrench, 0.0, self.max_thrust)}
+        thrusts = allocate(self._mix, wrench, self.max_thrust, self.tilt_first)
+        return {"thrust": thrusts}
+
+
+def mixer(motors: Sequence[tuple[float, float, float]]) -> Array:
+    """The inverse allocation: (thrust, torque) to the four motor thrusts."""
+    x, y, c = np.asarray(motors, dtype=np.float64).T
+    return np.linalg.inv(np.stack([np.ones(4), y, -x, c]))
+
+
+def allocate(mix: Array, wrench: Array, max_thrust: float, tilt_first: bool) -> Array:
+    """Motor thrusts in N for (thrust, roll, pitch, yaw), inside 0 to `max_thrust`.
+
+    Without `tilt_first` each motor is clipped alone, which changes all four parts
+    of the wrench. With it, the motors keep roll and pitch first. The total
+    thrust moves to make room for them, and yaw gets only the room that is left.
+    """
+    if not tilt_first:
+        return np.clip(mix @ wrench, 0.0, max_thrust)
+    base = mix[:, :3] @ wrench[:3]
+    base += max(-float(base.min()), 0.0)
+    base -= max(float(base.max()) - max_thrust, 0.0)
+    base = np.clip(base, 0.0, max_thrust)
+    yaw = mix[:, 3] * wrench[3]
+    room = np.where(yaw > 0, max_thrust - base, base)
+    used = yaw != 0
+    k = np.min(room[used] / np.abs(yaw[used]), initial=1.0)
+    return np.clip(base + k * yaw, 0.0, max_thrust)
 
 
 def body_inertia(model: mujoco.MjModel, body: str) -> Array:
     """The diagonal of the inertia in the body frame. `MjModel.body_inertia` is
     in the principal frame, which `body_iquat` turns away from the body frame."""
     b = model.body(body)
-    rot = _rotation(b.iquat)
+    rot = rotation(b.iquat)
     return np.einsum("ij,j,ij->i", rot, b.inertia, rot)
 
 
@@ -129,15 +156,21 @@ def _axis_motion(acc: Array, jerk: Array, snap: Array) -> tuple[Array, Array]:
     needs. Both leave the rotation about that axis out."""
     if not jerk.any() and not snap.any():
         return np.zeros(3), np.zeros(3)
-    force = acc + GRAVITY * Z
-    n = np.linalg.norm(force)
-    z = force / n
-    dz = (jerk - (z @ jerk) * z) / n
-    ddz = (snap - (z @ snap + dz @ jerk) * z - 2 * (z @ jerk) * dz) / n
+    z, dz, ddz = unit_with_rates(acc + GRAVITY * Z, jerk, snap)
     return np.cross(z, dz), np.cross(z, ddz)
 
 
-def _rotation(q: Array) -> Array:
+def unit_with_rates(y: Array, dy: Array, ddy: Array) -> tuple[Array, Array, Array]:
+    """The unit vector along `y`, and its first two time derivatives."""
+    n = np.linalg.norm(y)
+    u = y / n
+    du = (dy - (u @ dy) * u) / n
+    ddu = (ddy - (u @ ddy + du @ dy) * u - 2 * (u @ dy) * du) / n
+    return u, du, ddu
+
+
+def rotation(q: Array) -> Array:
+    """The body-to-world matrix of a unit quaternion (w, x, y, z)."""
     w, x, y, z = q
     return np.array(
         [
