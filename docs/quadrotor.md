@@ -74,7 +74,7 @@ Let `x` be the position, `v` the world velocity, `R` the body-to-world matrix, `
 
 1. **Force.** `F = -k_x e_x - k_v e_v + m g z + m a_d`. The total thrust is `f = F . (R z)`.
 2. **Wanted attitude.** `b3 = F / |F|`. With the heading `h`, `b2 = (b3 x h) / |b3 x h|` and `b1 = b2 x b3`. Then `R_c = [b1, b2, b3]`.
-3. **Wanted rates.** `W_c = vee(R_c^T R_c')` and `W_c' = vee(R_c^T R_c'' - W_c^ W_c^)`, where `^` gives the skew matrix of a vector. `R_c'` and `R_c''` need `F'` and `F''`, which hold the acceleration and jerk of the drone. The block takes both from the model of the drone, not from a sensor.
+3. **Wanted rates.** `W_c = vee(R_c^T R_c')` and `W_c' = vee(R_c^T R_c'' - W_c^ W_c^)`, where `^` gives the skew matrix of a vector. `R_c'` and `R_c''` need `F'` and `F''`, which hold the acceleration and jerk of the drone. The block takes both from the model of the drone, not from a sensor. The model uses a thrust inside the motor range. With a negative thrust in the model, the SE(3) block did not recover from a tilt of 150 degrees.
 4. **Errors.** `e_R = 1/2 vee(R_c^T R - R^T R_c)` and `e_W = W - R^T R_c W_c`.
 5. **Moment.** `M = -k_R e_R - k_W e_W + W x J W - J (W^ R^T R_c W_c - R^T R_c W_c')`.
 
@@ -88,6 +88,8 @@ How it differs from the cascade:
 | Waypoints | yes | no, it needs a path with derivatives |
 | Wanted rates | from the path only, thrust axis only | from the closed loop, all three axes |
 | Motor limits | clip, by default | tilt first, by default |
+
+The paper assumes that any thrust and torque are possible. Motor limits are not in it.
 
 The force must not be zero or lie along the heading, or `R_c` has no value. [The comparison](../experiments/quadrotor_se3/NOTES.md) flies both controllers on the same paths and from a large tilt.
 
