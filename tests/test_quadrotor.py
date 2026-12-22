@@ -6,6 +6,7 @@ import numpy as np
 import pytest
 from numpy.testing import assert_allclose
 
+from robot_pg import lab
 from robot_pg.controllers import drive
 from robot_pg.controllers.quadrotor import (
     GRAVITY,
@@ -253,3 +254,21 @@ def test_tilt_first_allocation_keeps_torque_with_no_thrust_asked():
     mix = mixer(MOTORS)
     got = np.linalg.inv(mix) @ allocate(mix, np.array([-5.0, 0.3, 0.0, 0.0]), 8.0, True)
     assert_allclose(got[1:], [0.3, 0.0, 0.0], atol=1e-12)
+
+
+def test_se3_recovers_from_a_large_tilt():
+    """At 150 degrees the wanted thrust is negative, which no motor can give."""
+    robot = ROBOTS["quadrotor"]
+    block = GeometricSE3(1.0, (0.01, 0.01, 0.02), MOTORS, 8.0)
+    ref = np.zeros((5, 3))
+    ref[0] = (0.0, 0.0, 5.0)
+    half = math.radians(150) / 2
+    start = np.array([0.0, 0.0, 5.0, math.cos(half), math.sin(half), 0.0, 0.0])
+    run = lab.rollout(
+        robot.model(),
+        lambda obs: block.step({**obs, "ref_flat": ref})["thrust"],
+        6.0,
+        qpos0=start,
+    )
+    assert run.qpos[:, 2].min() > 2.0
+    assert rotation(run.qpos[-1, 3:7])[2, 2] > 0.99

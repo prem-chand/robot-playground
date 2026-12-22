@@ -31,8 +31,9 @@ class GeometricSE3:
     singular when the wanted force is zero or lies along the heading.
 
     The paper assumes that any thrust and torque are possible. Real motors have
-    limits. `tilt_first` sets what a limit costs, as in `allocate`. It is the one
-    addition to the paper.
+    limits, so the block adds two things. The model behind the wanted rates uses
+    a thrust inside the motor range. `tilt_first` sets what a motor limit costs,
+    as in `allocate`.
     """
 
     def __init__(
@@ -95,10 +96,13 @@ class GeometricSE3:
         # derivatives of the force. The model of the drone gives the
         # acceleration and jerk in them.
         d_axis = rot @ np.cross(rate, Z)
-        ea = thrust / m * axis - GRAVITY * Z - acc_ref
+        # The model must use the thrust that the motors can give. A thrust below
+        # 0 or above the limit would put a false acceleration into the rates.
+        given = min(max(thrust, 0.0), 4 * self.max_thrust)
+        ea = given / m * axis - GRAVITY * Z - acc_ref
         d_force = -kx * ev - kv * ea + m * jerk_ref
         d_thrust = d_force @ axis + force @ d_axis
-        ej = (d_thrust * axis + thrust * d_axis) / m - jerk_ref
+        ej = (d_thrust * (given == thrust) * axis + given * d_axis) / m - jerk_ref
         dd_force = -kx * ea - kv * ej + m * snap_ref
         want, d_want, dd_want = heading_frame(force, d_force, dd_force)
 
