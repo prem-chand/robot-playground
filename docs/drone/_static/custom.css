@@ -1,0 +1,11 @@
+video {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin-bottom: 1rem;
+}
+
+.sphinx-contrib-video-container.align-left {
+  float: none;
+  margin: 0 0 1rem;
+}
