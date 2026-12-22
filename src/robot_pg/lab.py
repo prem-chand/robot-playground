@@ -63,6 +63,21 @@ def load(name: str, edit: Callable[[mujoco.MjSpec], None] | None = None) -> mujo
     return spec.compile()
 
 
+def motor_lag(tau_s: float) -> Callable[[mujoco.MjSpec], None]:
+    """A `load` edit. Each site motor follows its command with a first-order lag
+    of `tau_s`, and each keyframe starts at its `ctrl`, so a hover stays level."""
+
+    def edit(spec: mujoco.MjSpec) -> None:
+        for a in spec.actuators:
+            if a.trntype == mujoco.mjtTrn.mjTRN_SITE:
+                a.dyntype = mujoco.mjtDyn.mjDYN_FILTEREXACT
+                a.dynprm[0] = tau_s
+        for key in spec.keys:
+            key.act = key.ctrl
+
+    return edit
+
+
 def home(model: mujoco.MjModel) -> mujoco.MjData:
     data = mujoco.MjData(model)
     key = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_KEY, HOME_KEY)

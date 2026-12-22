@@ -272,3 +272,40 @@ def test_se3_recovers_from_a_large_tilt():
     )
     assert run.qpos[:, 2].min() > 2.0
     assert rotation(run.qpos[-1, 3:7])[2, 2] > 0.99
+
+
+def test_motor_lag_delays_the_thrust():
+    model = lab.load("quadrotor", lab.motor_lag(0.05))
+    assert [a.unit for a in parse_model(model).actuators] == ["N"] * 4
+    run = lab.rollout(model, lambda obs: np.full(4, 4.0), 0.052)
+    z = run.qvel[:, 2]
+    hover, tau, dt = GRAVITY / 4, 0.05, 0.002
+    ticks = np.arange(len(z) - 1)
+    thrust = 4.0 - (4.0 - hover) * np.exp(-ticks * dt / tau)
+    assert_allclose(np.diff(z) / dt, 4 * thrust - GRAVITY, atol=1e-2)
+
+
+@pytest.mark.parametrize("kind", ["cascade", "se3"])
+def test_integral_gain_removes_the_offset_of_a_steady_wind(kind: str):
+    wind = lab.Push("x2", 0.0, 100.0, (1.0, 0.0, 0.0))
+    ref = np.zeros((5, 3))
+    ref[0] = (0.0, 0.0, 1.0)
+    offsets = []
+    for ki in (0.0, 8.0):
+        block = (
+            cascade(feedforward=4, ki=ki)
+            if kind == "cascade"
+            else GeometricSE3(1.0, (0.01, 0.01, 0.02), MOTORS, 8.0, ki=ki)
+        )
+        run = lab.rollout(
+            ROBOTS["quadrotor"].model(),
+            lambda obs, b=block: b.step({**obs, "ref_flat": ref})["thrust"],
+            12.0,
+            pushes=[wind],
+        )
+        offsets.append(run.qpos[-1, 0])
+    # SE(3) reads the wind as acceleration in its model, so its wanted rates
+    # are wrong too. That adds (kd_vel kd_rate + kd_vel kp_pos) / kp_att.
+    extra = (4 * 12 + 8) / 60 if kind == "se3" else 0.0
+    assert offsets[0] == pytest.approx((1 + extra) / 8.0, abs=3e-3)
+    assert abs(offsets[1]) < 5e-3

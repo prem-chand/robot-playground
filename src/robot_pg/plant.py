@@ -234,10 +234,12 @@ def _read_actuator(model: mujoco.MjModel, i: int, target: _Target) -> Actuator:
 
 def _read_site_motor(model: mujoco.MjModel, i: int, name: str) -> Actuator:
     """A motor that pushes along the site z axis. `gear[2]` is the newtons per
-    command unit, and `gear[5]` is the free reaction torque."""
+    command unit, and `gear[5]` is the free reaction torque. It may have a
+    `filterexact` lag with the time constant `dynprm[0]`."""
     gear = model.actuator_gear[i]
     if (
-        model.actuator_dyntype[i] != mujoco.mjtDyn.mjDYN_NONE
+        model.actuator_dyntype[i]
+        not in (mujoco.mjtDyn.mjDYN_NONE, mujoco.mjtDyn.mjDYN_FILTEREXACT)
         or model.actuator_gaintype[i] != mujoco.mjtGain.mjGAIN_FIXED
         or model.actuator_biastype[i] != mujoco.mjtBias.mjBIAS_NONE
         or not math.isclose(float(model.actuator_gainprm[i, 0]), 1.0)
@@ -246,8 +248,8 @@ def _read_site_motor(model: mujoco.MjModel, i: int, name: str) -> Actuator:
         or gear[2] == 0.0
     ):
         raise ValueError(
-            f"actuator {name!r} on a site must be a plain motor with gear "
-            f"0 0 g 0 0 c, got {gear.tolist()}"
+            f"actuator {name!r} on a site must be a plain or filterexact motor "
+            f"with gear 0 0 g 0 0 c, got {gear.tolist()}"
         )
     scale = 1.0 / float(gear[2])
     lo, hi = (
