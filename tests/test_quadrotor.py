@@ -1,12 +1,20 @@
+import math
+from dataclasses import replace
+from typing import Any
+
 import numpy as np
 import pytest
 from numpy.testing import assert_allclose
 
 from robot_pg.controllers import drive
-from robot_pg.controllers.quadrotor import GRAVITY, QuadrotorCascade
+from robot_pg.controllers.quadrotor import (
+    GRAVITY,
+    QuadrotorCascade,
+    body_inertia,
+)
 from robot_pg.plant import parse_model
 from robot_pg.robots import ROBOTS
-from robot_pg.scenarios import SCENARIOS, Scenario, Waypoints
+from robot_pg.scenarios import SCENARIOS, Lissajous, Scenario, Waypoints
 
 DT = 0.002
 MOTORS = [
@@ -17,7 +25,7 @@ MOTORS = [
 ]
 
 
-def cascade(**kw: float) -> QuadrotorCascade:
+def cascade(**kw: Any) -> QuadrotorCascade:
     return QuadrotorCascade(1.0, (0.01, 0.01, 0.02), MOTORS, 8.0, **kw)
 
 
@@ -119,7 +127,11 @@ def test_cascade_flies_the_menagerie_skydio_x2(seed: int):
         (0.14, -0.18, 0.0201),
     ]
     block = QuadrotorCascade(
-        float(body.subtreemass[0]), body.inertia, motors, 13.0, rate_hz=100.0
+        float(body.subtreemass[0]),
+        body_inertia(model, "x2"),
+        motors,
+        13.0,
+        rate_hz=100.0,
     )
     traj = drive(model, episode, {"fly": block}, ("thrust",), 20.0)
     assert traj.warnings == {}
@@ -131,3 +143,52 @@ def test_cascade_flies_the_menagerie_skydio_x2(seed: int):
         traj.signals["base_pos"][ends] - ref.values(ends, model.opt.timestep), axis=1
     )
     assert err.max() < 0.03
+
+
+def test_lissajous_derivatives_match_finite_differences():
+    ref = SCENARIOS["quadrotor.figure8"].reference
+    assert isinstance(ref, Lissajous)
+    dt = 1e-4
+    rows = ref.values(np.arange(30001), dt)
+    assert_allclose(rows[0], [ref.center, *np.zeros((4, 3))], atol=1e-12)
+    for n in range(4):
+        slope = (rows[2:, n] - rows[:-2, n]) / (2 * dt)
+        assert_allclose(slope, rows[1:-1, n + 1], atol=1e-4)
+
+
+def test_lissajous_round_trips_through_dict():
+    s = SCENARIOS["quadrotor.circle"]
+    assert Scenario.from_dict(s.to_dict()) == s
+
+
+def track_rms(feedforward: int, seconds: float = 14.0) -> float:
+    """RMS error on the 1 m circle at 1 m/s, after 6 s."""
+    robot = ROBOTS["quadrotor"]
+    base = SCENARIOS["quadrotor.circle"]
+    assert isinstance(base.reference, Lissajous)
+    slow = replace(base.reference, period_s=2 * math.pi)
+    episode = robot.episode(replace(base, duration=seconds, reference=slow), 0)
+    block = cascade(feedforward=feedforward)
+    traj = drive(episode.model(), episode, {"fly": block}, ("thrust",), seconds)
+    ref = episode.reference
+    assert isinstance(ref, Lissajous)
+    want = ref.values(np.arange(len(traj)), traj.dt)[:, 0]
+    err = np.linalg.norm(traj.signals["base_pos"] - want, axis=1)
+    return float(np.sqrt(np.mean(err[int(6.0 / traj.dt) :] ** 2)))
+
+
+def test_each_feedforward_term_cuts_the_tracking_error():
+    none, accel, snap = (track_rms(n) for n in (0, 2, 4))
+    assert none > 0.4
+    assert accel < none / 4
+    assert snap < accel / 4
+
+
+def test_feedforward_rejects_an_unknown_level():
+    with pytest.raises(ValueError, match="feedforward"):
+        cascade(feedforward=5)
+
+
+def test_body_inertia_is_in_the_body_frame():
+    model = ROBOTS["x2"].model()
+    assert_allclose(body_inertia(model, "x2"), [0.03665, 0.02541, 0.06053], atol=1e-5)

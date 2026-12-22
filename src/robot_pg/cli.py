@@ -81,7 +81,7 @@ def _inspect_scenario(name: str) -> int:
     import numpy as np
 
     from robot_pg.robots import ROBOTS
-    from robot_pg.scenarios import SCENARIOS, Path, Targets, Velocity
+    from robot_pg.scenarios import SCENARIOS, Lissajous, Path, Targets, Velocity
 
     scenario = _lookup(SCENARIOS, name, "scenario")
     dt = _lookup(ROBOTS, scenario.robot, "robot").model().opt.timestep
@@ -113,6 +113,9 @@ def _inspect_scenario(name: str) -> int:
                 print(
                     f"t={t:g} s  s={s:.4f} m  x={x:.4f} m  y={y:.4f} m  heading={heading:.4f} rad"
                 )
+            case Lissajous():
+                x, y, z = ref.values(tick, dt)[0, 0]
+                print(f"t={t:g} s  x={x:.4f} m  y={y:.4f} m  z={z:.4f} m")
             case Velocity():
                 print(
                     f"t={t:g} s  {ref.signal.name} {ref.values(tick, dt)[0, 0]:.4f} m/s"

@@ -16,6 +16,8 @@ def test_registry_discovers_one_scenario_per_file():
     assert list(SCENARIOS) == [
         "diffdrive.figure8",
         "panda.reach_grid",
+        "quadrotor.circle",
+        "quadrotor.figure8",
         "quadrotor.waypoints",
         "x2.waypoints",
     ]

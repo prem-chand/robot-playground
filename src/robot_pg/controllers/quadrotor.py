@@ -3,17 +3,23 @@
 import math
 from collections.abc import Mapping, Sequence
 
+import mujoco
 import numpy as np
 
 from robot_pg.contract import Array, BlockSpec, SignalSpec
-from robot_pg.scenarios import Waypoints
+from robot_pg.scenarios import Lissajous, Waypoints
 
 GRAVITY = 9.81
 Z = np.array([0.0, 0.0, 1.0])
 
 
 class QuadrotorCascade:
-    """Takes a world-frame `ref_position` and returns one thrust per motor in N.
+    """Takes a world-frame reference and returns one thrust per motor in N.
+
+    With `feedforward` None the input is `ref_position`. With 0 to 4 the input is
+    `ref_flat`, and the block adds that many time derivatives of the path as
+    feedforward: velocity, acceleration, jerk (body rate) and snap (angular
+    acceleration). Level 0 is the position loop alone.
 
     The position loop saturates the speed, then asks for an acceleration. The
     acceleration sets the thrust axis, and the tilt limit bounds it. The
@@ -25,7 +31,7 @@ class QuadrotorCascade:
     def __init__(
         self,
         mass_kg: float,
-        inertia: Sequence[float],
+        inertia: Sequence[float] | Array,
         motors: Sequence[tuple[float, float, float]],
         max_thrust_n: float,
         kp_pos: float = 2.0,
@@ -35,6 +41,7 @@ class QuadrotorCascade:
         kp_att: float = 60.0,
         kd_rate: float = 12.0,
         rate_hz: float = 500.0,
+        feedforward: int | None = None,
     ) -> None:
         if len(motors) != 4:
             raise ValueError("the mixer needs 4 motors")
@@ -42,10 +49,14 @@ class QuadrotorCascade:
             raise ValueError("mass, thrust, and speed need positive values")
         if not 0 < max_tilt_rad < math.pi / 2:
             raise ValueError("the tilt limit must be between 0 and pi/2 rad")
+        if feedforward not in (None, 0, 1, 2, 3, 4):
+            raise ValueError("feedforward must be None or 0 to 4")
+        self.feedforward = feedforward
+        ref = Waypoints.signal if feedforward is None else Lissajous.signal
         self.spec = BlockSpec(
             rate_hz,
             inputs=(
-                Waypoints.signal,
+                ref,
                 SignalSpec("base_pos", (3,), "m"),
                 SignalSpec("base_quat", (4,), "", (1.0, 0.0, 0.0, 0.0)),
                 SignalSpec("base_linvel_body", (3,), "m/s"),
@@ -63,7 +74,7 @@ class QuadrotorCascade:
             f"mass {mass_kg:g} inertia {self.inertia.tolist()} "
             f"motors {np.asarray(motors).tolist()} max {max_thrust_n:g} "
             f"pos {kp_pos:g} vel {kd_vel:g} speed {max_speed:g} tilt {max_tilt_rad:g} "
-            f"att {kp_att:g} rate {kd_rate:g} hz {rate_hz:g}"
+            f"att {kp_att:g} rate {kd_rate:g} hz {rate_hz:g} ff {feedforward}"
         )
 
     def reset(self, seed: int) -> None: ...
@@ -71,10 +82,18 @@ class QuadrotorCascade:
     def step(self, inputs: Mapping[str, Array]) -> dict[str, Array]:
         rot = _rotation(inputs["base_quat"])
         vel = rot @ inputs["base_linvel_body"]
-        want = self.kp_pos * (inputs["ref_position"] - inputs["base_pos"])
+        level = self.feedforward
+        if level is None:
+            path = np.zeros((5, 3))
+            path[0] = inputs["ref_position"]
+        else:
+            path = inputs["ref_flat"].copy()
+            path[level + 1 :] = 0.0
+        pos_ref, vel_ref, acc_ref, jerk_ref, snap_ref = path
+        want = self.kp_pos * (pos_ref - inputs["base_pos"])
         if (speed := float(np.linalg.norm(want))) > self.max_speed:
             want *= self.max_speed / speed
-        acc = self.kd_vel * (want - vel)
+        acc = self.kd_vel * (want + vel_ref - vel) + acc_ref
         acc[2] = max(acc[2], -0.8 * GRAVITY)
         acc[2] += GRAVITY
         flat = float(np.linalg.norm(acc[:2]))
@@ -88,10 +107,34 @@ class QuadrotorCascade:
         e = 0.5 * (want_rot.T @ rot - rot.T @ want_rot)
         err = np.array([e[2, 1], e[0, 2], e[1, 0]])
         rate = inputs["base_angvel_body"]
-        accel = -self.kp_att * err - self.kd_rate * rate
+        spin, spin_rate = _axis_motion(acc_ref, jerk_ref, snap_ref)
+        accel = -self.kp_att * err - self.kd_rate * (rate - rot.T @ spin)
+        if level == 4:
+            accel += rot.T @ spin_rate
         torque = self.inertia * accel + np.cross(rate, self.inertia * rate)
         wrench = np.array([thrust, *torque])
         return {"thrust": np.clip(self._mix @ wrench, 0.0, self.max_thrust)}
+
+
+def body_inertia(model: mujoco.MjModel, body: str) -> Array:
+    """The diagonal of the inertia in the body frame. `MjModel.body_inertia` is
+    in the principal frame, which `body_iquat` turns away from the body frame."""
+    b = model.body(body)
+    rot = _rotation(b.iquat)
+    return np.einsum("ij,j,ij->i", rot, b.inertia, rot)
+
+
+def _axis_motion(acc: Array, jerk: Array, snap: Array) -> tuple[Array, Array]:
+    """World angular velocity and acceleration of the thrust axis that the path
+    needs. Both leave the rotation about that axis out."""
+    if not jerk.any() and not snap.any():
+        return np.zeros(3), np.zeros(3)
+    force = acc + GRAVITY * Z
+    n = np.linalg.norm(force)
+    z = force / n
+    dz = (jerk - (z @ jerk) * z) / n
+    ddz = (snap - (z @ snap + dz @ jerk) * z - 2 * (z @ jerk) * dz) / n
+    return np.cross(z, dz), np.cross(z, ddz)
 
 
 def _rotation(q: Array) -> Array:
