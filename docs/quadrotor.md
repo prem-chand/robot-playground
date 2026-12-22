@@ -27,10 +27,10 @@ The rotors are not simulated. Each rotor is a **motor on a site**. A motor appli
 
 - The command is the thrust of the rotor in N. The XML limits it to 0 to 8 N (own model) or 0 to 13 N (X2).
 - The yaw torque is `c` times the thrust. `c` is the last number of the `gear` attribute. Its sign is the spin direction of the rotor.
-- The thrust follows the command in the same tick. There is no motor lag, no rotor speed, and no battery model.
+- By default the thrust follows the command in the same tick. `lab.motor_lag(tau_s)` adds a first-order lag to each motor. There is no rotor speed and no battery model.
 - The own model has no drag. The X2 model sets air density and viscosity, so MuJoCo adds its body-level fluid drag.
 
-The plant accepts a site motor only if its `gear` is `0 0 g 0 0 c`. The command unit is `N`. The actuator kind still comes from the MJCF.
+The plant accepts a site motor only if its `gear` is `0 0 g 0 0 c` and its dynamics are none or `filterexact`. The command unit is `N`. The actuator kind still comes from the MJCF.
 
 ## 3. Frames and signals
 
@@ -66,13 +66,15 @@ The position and attitude gains are the same for both models. Only the mass, ine
 
 **Motor limits.** A wanted wrench can need a thrust below 0 or above the limit. By default each motor is clipped alone, which changes all four parts of the wrench. With `tilt_first=True` the motors keep roll and pitch. The total thrust moves to make room for them, and yaw gets what is left (`allocate`). Yaw costs the most motor range, because the reaction torque per newton is small, and yaw does not move the drone.
 
+**Integral.** Feedback without an integral term holds a steady force, such as wind, with a steady offset. `ki` adds the integral of the position error: `a = a - ki * integral(p - p_ref)`. The block limits this part to 3 m/s^2. `ki` is 0 by default.
+
 ## 5. The SE(3) controller
 
 `GeometricSE3` is the tracking controller of Lee, Leok and McClamroch, "Geometric tracking control of a quadrotor UAV on SE(3)" (CDC 2010, arXiv 1003.2005). It reads `ref_flat`. The paper has the z axis down. The equations here have z up.
 
 Let `x` be the position, `v` the world velocity, `R` the body-to-world matrix, `W` the body angular velocity, and `x_d` the path. The errors are `e_x = x - x_d` and `e_v = v - v_d`.
 
-1. **Force.** `F = -k_x e_x - k_v e_v + m g z + m a_d`. The total thrust is `f = F . (R z)`.
+1. **Force.** `F = -k_x e_x - k_v e_v + m g z + m a_d`. The total thrust is `f = F . (R z)`. The option `ki` subtracts `ki * integral(e_x)` from `F`, with a limit of 3 m/s^2 on `ki * integral(e_x) / m`. The paper does not have this term.
 2. **Wanted attitude.** `b3 = F / |F|`. With the heading `h`, `b2 = (b3 x h) / |b3 x h|` and `b1 = b2 x b3`. Then `R_c = [b1, b2, b3]`.
 3. **Wanted rates.** `W_c = vee(R_c^T R_c')` and `W_c' = vee(R_c^T R_c'' - W_c^ W_c^)`, where `^` gives the skew matrix of a vector. `R_c'` and `R_c''` need `F'` and `F''`, which hold the acceleration and jerk of the drone. The block takes both from the model of the drone, not from a sensor. The model uses a thrust inside the motor range. With a negative thrust in the model, the SE(3) block did not recover from a tilt of 150 degrees.
 4. **Errors.** `e_R = 1/2 vee(R_c^T R - R^T R_c)` and `e_W = W - R^T R_c W_c`.
@@ -90,6 +92,8 @@ How it differs from the cascade:
 | Motor limits | clip, by default | tilt first, by default |
 
 The paper assumes that any thrust and torque are possible. Motor limits are not in it.
+
+The option `min_lift` keeps the upward part of `F` at or above `min_lift * m g`. Without it, a drone that climbs fast after a push gets a force that points down, and the law turns it upside down. The paper does not have this option, and the default is off.
 
 The force must not be zero or lie along the heading, or `R_c` has no value. [The comparison](../experiments/quadrotor_se3/NOTES.md) flies both controllers on the same paths and from a large tilt.
 
@@ -109,12 +113,14 @@ An earlier version of the X2 test passed the principal-frame inertia. That gave 
 
 For paths, [the tracking experiment](../experiments/quadrotor_tracking/NOTES.md) measures the error for each feedforward level and the top speed on a circle.
 
+[The limits experiment](../experiments/quadrotor_limits/NOTES.md) adds motor lag, control delay, wind, payload, pushes and sensor noise. With 30 ms of lag, 10 ms of delay and noise, the top speed on the figure-eight at 10 cm RMS error is 4.28 m/s for the cascade and 5.27 m/s for SE(3).
+
 ## 7. Limits
 
-- The thrust follows the command with no lag. A real rotor has a time constant, so the real bandwidth is lower.
-- The controller has no integral term. A constant disturbance, such as wind, leaves an offset.
-- The scenario runner `drive` does not apply scenario pushes. So no push test exists.
-- The controller reads the exact state. There is no sensor noise and no estimator.
+- The scenarios have ideal motors. Only the limits experiment adds lag.
+- With the default `ki = 0`, a constant disturbance, such as wind, leaves an offset.
+- The scenario runner `drive` does not apply scenario pushes. The limits experiment uses `lab.rollout` for pushes.
+- There is no estimator. The controller reads the exact state, or in the limits experiment the state with white noise.
 - The block has no tuning for other drones. The gains work for the two models above.
 - The tilt limit can lock the drone into a large orbit on a fast path. See the tracking experiment.
 - The yaw stays at zero, and the feedforward leaves out the rotation about the thrust axis.

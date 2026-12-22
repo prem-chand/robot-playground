@@ -73,16 +73,28 @@ All numbers are medians of 5 seeds. `result.json` has them.
 
 **Large pushes, with lag, delay and noise.** Each cell is the peak distance and the time until the drone stays within 10 cm.
 
-| Push | cascade | cascade, tilt 1.2 | SE(3) |
+| Push | cascade | cascade, tilt 1.2 | SE(3) | SE(3), min lift |
+|---|---|---|---|---|
+| 5 N s | 3.2 m, 3.3 s | 1.7 m, 2.5 s | 1.5 m, 1.5 s | 1.5 m, 1.5 s |
+| 10 N s | 11.0 m, 8.2 s | 4.6 m, 3.5 s | 3.4 m, 2.5 s | 3.4 m, 2.5 s |
+| 20 N s | 40.7 m, 24.9 s | 13.5 m, 8.4 s | 10.1 m, 3.3 s | 9.8 m, 3.3 s |
+| 30 N s | 89.0 m, 50.9 s | 26.5 m, 15.2 s | hit the floor, 5 of 5 | hit the floor, 5 of 5 |
+
+**`min_lift` is only a partial fix.** Without lag, delay and noise:
+
+| Crashes of 5 | cascade (both) | SE(3) | SE(3), min lift |
 |---|---|---|---|
-| 5 N s | 3.2 m, 3.3 s | 1.7 m, 2.5 s | 1.5 m, 1.5 s |
-| 10 N s | 11.0 m, 8.2 s | 4.6 m, 3.5 s | 3.4 m, 2.5 s |
-| 20 N s | 40.7 m, 24.9 s | 13.5 m, 8.4 s | 10.1 m, 3.3 s |
-| 30 N s | 89.0 m, 50.9 s | 26.5 m, 15.2 s | hit the floor, 5 of 5 |
+| 5 and 20 N s | 0 | 0 | 0 |
+| 10 N s | 0 | 1 | 0 |
+| 30 N s | 0 | 1 | 5 |
+
+At 10 N s the SE(3) drone turned over, and `min_lift` stops that. A trace shows the upward part of the wanted force below zero just before the turn. At 30 N s `min_lift` makes SE(3) worse. The drone then tilts to 90 degrees with all motors at the limit, loses height and hits the floor. Claude infers that SE(3) needs a limit on tilt, as the cascade has, and not only a lift floor. Claude did not build one. The option stays off by default.
+
+The prediction held: no crash at 5 to 20 N s.
 
 The cascade is slow to return for two reasons. The tilt limit of 0.5 rad limits the braking to 5.4 m/s^2. The position layer limits the wanted speed to 2 m/s. A check outside `run.py` (clean, one seed, tilt 1.2, 30 N s) raised that limit to 10 m/s. The return time fell from 16.2 to 7.5 s.
 
-A 30 N s push changes the speed of this 1 kg drone by 30 m/s. It is a stress test, not an expected event. Without lag, delay and noise, SE(3) recovers from it in 5.2 s.
+A 30 N s push changes the speed of this 1 kg drone by 30 m/s. It is a stress test, not an expected event.
 
 ## Outside proof
 
@@ -91,7 +103,7 @@ The linear model uses only the gains. It finds the lag limit from the roots of a
 ## Surprises
 
 - The stage target was too easy. At 2 m/s the path is slow compared with the control loops, so 30 ms of lag adds less than 0.1 cm.
-- SE(3) takes less delay than the cascade, but it flies faster with lag, delay and noise, and it returns sooner after a push.
+- SE(3) takes less delay than the cascade, but it flies faster with lag, delay and noise, and it returns sooner after a push. It can also turn over and crash, which the cascade never did.
 - The linear model puts the top speed of SE(3) at 7.49 m/s. MuJoCo gives 5.27 m/s. The model has no motor limits. Claude infers that those limits set the top speed.
 - MuJoCo has an error of 0.12 cm with no lag, delay or noise. The linear model has zero. Claude did not find the cause.
 
@@ -104,4 +116,4 @@ The linear model uses only the gains. It finds the lag limit from the roots of a
 
 ## Next extension
 
-Stage 2: plan paths through hoops and around obstacles at known positions.
+Stage 2: plan paths through hoops and around obstacles at known positions. Near obstacles SE(3) also needs a tilt limit.
