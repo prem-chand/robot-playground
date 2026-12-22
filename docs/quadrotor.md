@@ -5,15 +5,17 @@
 
 ## 1. What this adds
 
-This page describes the quadrotor in the repository. It has two models, one controller block, and one scenario type.
+This page describes the quadrotor in the repository. It has two models, two controller blocks, and two reference types.
 
 | Item | Where |
 |---|---|
 | Own model, 1 kg, robot `quadrotor` | `robots/quadrotor/quadrotor.xml` |
 | Skydio X2 from MuJoCo Menagerie, robot `x2` | `robots/skydio_x2/` (vendored) |
 | Controller block `QuadrotorCascade` | `controllers/quadrotor.py` |
+| Controller block `GeometricSE3` | `controllers/quadrotor_se3.py` |
 | Waypoint reference `Waypoints` | `scenarios/__init__.py` |
-| Scenarios `quadrotor.waypoints` and `x2.waypoints` | `scenarios/` |
+| Path reference `Lissajous` (circle, figure-eight) | `scenarios/__init__.py` |
+| Scenarios `quadrotor.waypoints`, `quadrotor.circle`, `quadrotor.figure8`, `x2.waypoints` | `scenarios/` |
 | Site-motor support | `plant.py`, `_read_site_motor` |
 | Tests | `tests/test_quadrotor.py` |
 
@@ -34,7 +36,11 @@ The plant accepts a site motor only if its `gear` is `0 0 g 0 0 c`. The command 
 
 The world frame has z up. The body frame has x forward. MuJoCo gives the angular velocity in the body frame. The plant publishes `base_linvel_body`, so the controller rotates it to the world frame.
 
-The block reads `ref_position`, `base_pos`, `base_quat`, `base_linvel_body` and `base_angvel_body`. It writes `thrust`, four values in N, in actuator order.
+The block reads a reference, `base_pos`, `base_quat`, `base_linvel_body` and `base_angvel_body`. It writes `thrust`, four values in N, in actuator order.
+
+The reference has two forms. With `feedforward=None` it is `ref_position`, one point. With `feedforward` 0 to 4 it is `ref_flat`, five rows: the position of a path and its velocity, acceleration, jerk and snap.
+
+The inertia argument is the diagonal in the body frame. MuJoCo stores `body_inertia` in the principal frame, which can be turned. Use `body_inertia(model, name)`. On the X2 the two differ: the body-frame values are 0.037, 0.025 and 0.061, and MuJoCo stores 0.061, 0.036 and 0.025.
 
 ## 4. Control law
 
@@ -45,9 +51,49 @@ The block reads `ref_position`, `base_pos`, `base_quat`, `base_linvel_body` and 
 3. **Attitude.** The error is `e_R = 1/2 vee(R_d^T R - R^T R_d)`. The wanted angular acceleration is `-kp_att * e_R - kd_rate * w`. The torque is `J * that + w x (J w)`. This is a geometric law on SO(3), after Lee, Leok and McClamroch (2010).
 4. **Mixer.** The wrench `(T, tau_x, tau_y, tau_z)` is a linear map of the four thrusts. The block builds this map from the motor positions and the yaw gains. It inverts the map, then clips each thrust to 0 to `max_thrust_n`.
 
+**Feedforward.** A moving path needs more than position feedback. The feedback acts only after an error exists. Thus the block can add the derivatives of the path:
+
+| Level | Adds | Where |
+|---|---|---|
+| 1 | velocity `v_ref` | `v* = kp_pos * (p_ref - p) + v_ref`, with the limit on the first term only |
+| 2 | acceleration `a_ref` | `a = kd_vel * (v* - v) + a_ref + g * z` |
+| 3 | jerk | the angular velocity `w_d` that the thrust axis needs. The rate error is `w - R^T w_d` |
+| 4 | snap | the angular acceleration `alpha_d`, added as `R^T alpha_d` |
+
+A quadrotor is differentially flat (Mellinger and Kumar, 2011). The path and its derivatives set the attitude and its rates. Let `f = a_ref + g z` and `b = f / |f|`, the thrust axis that the path needs. Then `w_d = b x b'` and `alpha_d = b x b''`, where `b'` comes from the jerk and `b''` from the snap. Both leave out the rotation about the thrust axis.
+
 The position and attitude gains are the same for both models. Only the mass, inertia, motor layout, thrust limit and block rate change.
 
-## 5. Results
+**Motor limits.** A wanted wrench can need a thrust below 0 or above the limit. By default each motor is clipped alone, which changes all four parts of the wrench. With `tilt_first=True` the motors keep roll and pitch. The total thrust moves to make room for them, and yaw gets what is left (`allocate`). Yaw costs the most motor range, because the reaction torque per newton is small, and yaw does not move the drone.
+
+## 5. The SE(3) controller
+
+`GeometricSE3` is the tracking controller of Lee, Leok and McClamroch, "Geometric tracking control of a quadrotor UAV on SE(3)" (CDC 2010, arXiv 1003.2005). It reads `ref_flat`. The paper has the z axis down. The equations here have z up.
+
+Let `x` be the position, `v` the world velocity, `R` the body-to-world matrix, `W` the body angular velocity, and `x_d` the path. The errors are `e_x = x - x_d` and `e_v = v - v_d`.
+
+1. **Force.** `F = -k_x e_x - k_v e_v + m g z + m a_d`. The total thrust is `f = F . (R z)`.
+2. **Wanted attitude.** `b3 = F / |F|`. With the heading `h`, `b2 = (b3 x h) / |b3 x h|` and `b1 = b2 x b3`. Then `R_c = [b1, b2, b3]`.
+3. **Wanted rates.** `W_c = vee(R_c^T R_c')` and `W_c' = vee(R_c^T R_c'' - W_c^ W_c^)`, where `^` gives the skew matrix of a vector. `R_c'` and `R_c''` need `F'` and `F''`, which hold the acceleration and jerk of the drone. The block takes both from the model of the drone, not from a sensor. The model uses a thrust inside the motor range. With a negative thrust in the model, the SE(3) block did not recover from a tilt of 150 degrees.
+4. **Errors.** `e_R = 1/2 vee(R_c^T R - R^T R_c)` and `e_W = W - R^T R_c W_c`.
+5. **Moment.** `M = -k_R e_R - k_W e_W + W x J W - J (W^ R^T R_c W_c - R^T R_c W_c')`.
+
+The default gains are `k_x = 8 m`, `k_v = 4 m`, `k_R = 60 J_x` and `k_W = 12 J_x`. They give the same small-signal roll, pitch and position response as the cascade. The paper uses one `k_R` for all axes, so the yaw gain per inertia is half that of the cascade.
+
+How it differs from the cascade:
+
+| | `QuadrotorCascade` | `GeometricSE3` |
+|---|---|---|
+| Speed and tilt limits | yes | none |
+| Waypoints | yes | no, it needs a path with derivatives |
+| Wanted rates | from the path only, thrust axis only | from the closed loop, all three axes |
+| Motor limits | clip, by default | tilt first, by default |
+
+The paper assumes that any thrust and torque are possible. Motor limits are not in it.
+
+The force must not be zero or lie along the heading, or `R_c` has no value. [The comparison](../experiments/quadrotor_se3/NOTES.md) flies both controllers on the same paths and from a large tilt.
+
+## 6. Results
 
 Each run flies a 20 s waypoint scenario. The error is the distance to the waypoint at the end of each 4 s hold.
 
@@ -55,14 +101,20 @@ Each run flies a 20 s waypoint scenario. The error is the distance to the waypoi
 |---|---|---|---|
 | `quadrotor` | 0, 1, 2 | below 5 cm (about 1.5 cm in seed 0) | `test_cascade_holds_each_waypoint` |
 | `quadrotor` with 0.2 kg payload | 0 | altitude within 2 cm at the end | `test_cascade_carries_a_payload` |
-| `x2` | 0, 1, 2 | below 3 cm (under 1 cm measured) | `test_cascade_flies_the_menagerie_skydio_x2` |
+| `x2` | 0, 1, 2 | below 3 cm (2.9 cm measured) | `test_cascade_flies_the_menagerie_skydio_x2` |
 
 A nonzero seed draws a start offset of up to 5 cm and 5 degrees of yaw. It also permutes the waypoint order.
 
-## 6. Limits
+An earlier version of the X2 test passed the principal-frame inertia. That gave roll and pitch 1.4 to 1.7 times the set attitude gain, and the hold error was below 1 cm.
+
+For paths, [the tracking experiment](../experiments/quadrotor_tracking/NOTES.md) measures the error for each feedforward level and the top speed on a circle.
+
+## 7. Limits
 
 - The thrust follows the command with no lag. A real rotor has a time constant, so the real bandwidth is lower.
 - The controller has no integral term. A constant disturbance, such as wind, leaves an offset.
 - The scenario runner `drive` does not apply scenario pushes. So no push test exists.
 - The controller reads the exact state. There is no sensor noise and no estimator.
 - The block has no tuning for other drones. The gains work for the two models above.
+- The tilt limit can lock the drone into a large orbit on a fast path. See the tracking experiment.
+- The yaw stays at zero, and the feedforward leaves out the rotation about the thrust axis.

@@ -227,9 +227,66 @@ class Waypoints(Targets):
     position_signal: ClassVar[str] = "base_pos"
 
 
-Reference = Path | Velocity | Targets
-_KINDS: Mapping[str, type[Path] | type[Velocity] | type[Targets]] = {
-    c.kind: c for c in (Path, Velocity, Targets, Waypoints)
+@dataclass(frozen=True)
+class Lissajous:
+    """A world-frame flight path. Axis i is
+    `center + amplitude * sin(harmonic * u + phase)`.
+
+    `u` advances 2 pi per `period_s`. Its rate rises from 0 over `ramp_s`, and the
+    ramp is smooth up to the fourth derivative of the position. `ref_flat` holds
+    the position, velocity, acceleration, jerk and snap, one row each.
+    """
+
+    center: Vec3
+    amplitude: Vec3
+    harmonics: tuple[int, int, int]
+    phase: Vec3
+    period_s: float
+    ramp_s: float = 2.0
+    kind: ClassVar[str] = "lissajous"
+    signal: ClassVar[SignalSpec] = SignalSpec("ref_flat", (5, 3))
+
+    def __post_init__(self) -> None:
+        if not (self.period_s > 0 and self.ramp_s > 0):
+            raise ValueError("period_s and ramp_s must be above 0")
+
+    def values(self, ticks: Ticks, dt: float) -> Array:
+        t = np.asarray(ticks) * dt
+        w, x = 2 * math.pi / self.period_s, np.minimum(t / self.ramp_s, 1.0)
+        # The rate of u is w * r(x), where r is the degree 9 smoothstep.
+        rise = np.polynomial.Polynomial([0, 0, 0, 0, 0, 126, -420, 540, -315, 70])
+        area = rise.integ()
+        u = w * (self.ramp_s * area(x) + np.maximum(t - self.ramp_s, 0.0))
+        u1 = w * rise(x)
+        u2, u3, u4 = (
+            np.where(x < 1.0, w * rise.deriv(n)(x) / self.ramp_s**n, 0.0)
+            for n in (1, 2, 3)
+        )
+        h = np.asarray(self.harmonics, dtype=np.float64)
+        angle = h * u[:, None] + np.asarray(self.phase)
+        p0, p1, p2, p3, p4 = (
+            np.asarray(self.amplitude) * h**n * np.sin(angle + n * math.pi / 2)
+            for n in range(5)
+        )
+        u1, u2, u3, u4 = (d[:, None] for d in (u1, u2, u3, u4))
+        return np.stack(
+            [
+                p0 + np.asarray(self.center),
+                p1 * u1,
+                p2 * u1**2 + p1 * u2,
+                p3 * u1**3 + 3 * p2 * u1 * u2 + p1 * u3,
+                p4 * u1**4
+                + 6 * p3 * u1**2 * u2
+                + p2 * (3 * u2**2 + 4 * u1 * u3)
+                + p1 * u4,
+            ],
+            axis=1,
+        )
+
+
+Reference = Path | Velocity | Targets | Lissajous
+_KINDS: Mapping[str, type[Reference]] = {
+    c.kind: c for c in (Path, Velocity, Targets, Waypoints, Lissajous)
 }
 
 
