@@ -326,3 +326,19 @@ def test_se3_min_lift_keeps_the_drone_upright(min_lift):
     )
     lowest = min(rotation(q)[2, 2] for q in run.qpos[:, 3:7])
     assert (lowest > 0.0) == (min_lift is not None)
+
+
+def test_se3_tilt_limit_bounds_the_wanted_force():
+    """A large error asks for a level force. The limit keeps the drone near it."""
+    ctl = GeometricSE3(1.0, (0.01, 0.01, 0.02), MOTORS, 8.0, max_tilt_rad=1.0)
+    ref = np.zeros((5, 3))
+    ref[0] = (3.0, 0.0, 5.0)
+    run = lab.rollout(
+        ROBOTS["quadrotor"].model(),
+        lambda obs: ctl.step({**obs, "ref_flat": ref})["thrust"],
+        4.0,
+        qpos0=np.array([0.0, 0.0, 5.0, 1.0, 0.0, 0.0, 0.0]),
+    )
+    lowest = min(rotation(q)[2, 2] for q in run.qpos[:, 3:7])
+    assert math.cos(1.2) < lowest
+    assert_allclose(run.qpos[-1, :3], (3.0, 0.0, 5.0), atol=0.05)

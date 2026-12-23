@@ -38,6 +38,10 @@ The first push test asked for the largest push after which the drone is back wit
 
 The push test showed SE(3) on the floor. After a large push the drone climbs, and the law then wants a force that points down. It turns the drone over, 1 m above the floor. The new option `min_lift = 0.2` keeps the upward part of the force at 20% of the weight or more, as the cascade does. Claude expects no crash at 5 to 20 N s, with or without lag, delay and noise. Claude does not know what happens at 30 N s with them.
 
+## Fourth prediction (recorded 2026-12-23, before the tilt limit flew a push)
+
+SE(3) now takes `max_tilt_rad`, which bounds the angle of the wanted force as the cascade does. Claude expects no crash with a limit of 1.2 rad at any push from 5 to 30 N s, with or without lag, delay and noise.
+
 ## Result
 
 All numbers are medians of 5 seeds. `result.json` has them.
@@ -88,9 +92,11 @@ All numbers are medians of 5 seeds. `result.json` has them.
 | 10 N s | 0 | 1 | 0 |
 | 30 N s | 0 | 1 | 5 |
 
-At 10 N s the SE(3) drone turned over, and `min_lift` stops that. A trace shows the upward part of the wanted force below zero just before the turn. At 30 N s `min_lift` makes SE(3) worse. The drone then tilts to 90 degrees with all motors at the limit, loses height and hits the floor. Claude infers that SE(3) needs a limit on tilt, as the cascade has, and not only a lift floor. Claude did not build one. The option stays off by default.
+**A tilt limit is the full fix.** With `max_tilt_rad = 1.2`, SE(3) did not crash at any push from 5 to 30 N s, with or without lag, delay and noise (40 flights). It drifts farther than without a limit: at 30 N s with lag, delay and noise, 26.8 m at the peak and 6.5 s to come back. The fourth prediction held.
 
-The prediction held: no crash at 5 to 20 N s.
+At 10 N s the SE(3) drone turned over, and `min_lift` stops that. A trace shows the upward part of the wanted force below zero just before the turn. At 30 N s `min_lift` makes SE(3) worse. The drone then tilts to 90 degrees with all motors at the limit, loses height and hits the floor. SE(3) needs a limit on tilt, as the cascade has, and not only a lift floor. Both options stay off by default.
+
+The third prediction held: no crash at 5 to 20 N s.
 
 The cascade is slow to return for two reasons. The tilt limit of 0.5 rad limits the braking to 5.4 m/s^2. The position layer limits the wanted speed to 2 m/s. A check outside `run.py` (clean, one seed, tilt 1.2, 30 N s) raised that limit to 10 m/s. The return time fell from 16.2 to 7.5 s.
 
@@ -116,4 +122,4 @@ The linear model uses only the gains. It finds the lag limit from the roots of a
 
 ## Next extension
 
-Stage 2: plan paths through hoops and around obstacles at known positions. Near obstacles SE(3) also needs a tilt limit.
+Stage 2: plan paths through hoops and around obstacles at known positions.

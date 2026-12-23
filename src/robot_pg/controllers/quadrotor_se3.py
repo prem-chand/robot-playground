@@ -22,6 +22,7 @@ from robot_pg.controllers.quadrotor import (
 from robot_pg.scenarios import Lissajous
 
 HEADING = np.array([1.0, 0.0, 0.0])
+LEVEL = np.array([1.0, 1.0, 0.0])
 
 
 class GeometricSE3:
@@ -29,13 +30,16 @@ class GeometricSE3:
 
     The gains have the units of the paper: `kx` in N/m, `kv` in N s/m, `kr` and
     `kw` in N m. The defaults give the same small-signal roll, pitch and position
-    response as `QuadrotorCascade`. The law has no limit on speed or tilt. It is
-    singular when the wanted force is zero or lies along the heading.
+    response as `QuadrotorCascade`. The law has no limit on speed, and by default
+    none on tilt. It is singular when the wanted force is zero or lies along the
+    heading.
 
     `ki` in N/(m s) adds a plain position integral, which the paper does not have.
     `min_lift` keeps the upward part of the wanted force at or above that part of
     the weight, so the law never asks the drone to turn upside down. The paper
     does not have it either.
+    `max_tilt_rad` bounds the angle of the wanted force from the vertical, as the
+    cascade does, and sets `min_lift` to 0.2 if that is not given.
 
     The paper assumes that any thrust and torque are possible. Real motors have
     limits, so the block adds two things. The model behind the wanted rates uses
@@ -57,6 +61,7 @@ class GeometricSE3:
         tilt_first: bool = True,
         ki: float = 0.0,
         min_lift: float | None = None,
+        max_tilt_rad: float | None = None,
     ) -> None:
         if len(motors) != 4:
             raise ValueError("the mixer needs 4 motors")
@@ -69,7 +74,11 @@ class GeometricSE3:
         self.kr = 60.0 * float(self.inertia[0]) if kr is None else kr
         self.kw = 12.0 * float(self.inertia[0]) if kw is None else kw
         self._mix, self.tilt_first = mixer(motors), tilt_first
-        self.min_lift = min_lift
+        if max_tilt_rad is not None:
+            if not 0 < max_tilt_rad < math.pi / 2:
+                raise ValueError("the tilt limit must be between 0 and pi/2 rad")
+            min_lift = 0.2 if min_lift is None else min_lift
+        self.min_lift, self.max_tilt = min_lift, max_tilt_rad
         self.ki, self._integral = ki, PositionIntegral(ki / mass_kg, 1.0 / rate_hz)
         self.spec = BlockSpec(
             rate_hz,
@@ -86,7 +95,7 @@ class GeometricSE3:
             f"mass {mass_kg:g} inertia {self.inertia.tolist()} "
             f"motors {np.asarray(motors).tolist()} max {max_thrust_n:g} "
             f"kx {self.kx:g} kv {self.kv:g} kr {self.kr:g} kw {self.kw:g} hz {rate_hz:g} tilt first {tilt_first} ki {ki:g} "
-            f"min lift {min_lift}"
+            f"min lift {min_lift} tilt {max_tilt_rad}"
         )
 
     def reset(self, seed: int) -> None:
@@ -107,6 +116,11 @@ class GeometricSE3:
         low = force[2] < floor
         if low:
             force[2] = floor
+        slope = 0.0 if self.max_tilt is None else math.tan(self.max_tilt)
+        flat = force * LEVEL
+        steep = self.max_tilt is not None and float(np.linalg.norm(flat)) > slope * force[2]
+        if steep:
+            force[:2] = slope * force[2] * flat[:2] / np.linalg.norm(flat)
         axis = rot[:, 2]
         thrust = float(force @ axis)
 
@@ -121,11 +135,18 @@ class GeometricSE3:
         d_force = -kx * ev - kv * ea - self.ki * ex + m * jerk_ref
         if low:
             d_force[2] = 0.0
+        d_flat = d_force * LEVEL
+        if steep:
+            u, du, _ = unit_with_rates(flat, d_flat, np.zeros(3))
+            d_force[:2] = slope * (d_force[2] * u + force[2] * du)[:2]
         d_thrust = d_force @ axis + force @ d_axis
         ej = (d_thrust * (given == thrust) * axis + given * d_axis) / m - jerk_ref
         dd_force = -kx * ea - kv * ej - self.ki * ev + m * snap_ref
         if low:
             dd_force[2] = 0.0
+        if steep:
+            u, du, ddu = unit_with_rates(flat, d_flat, dd_force * LEVEL)
+            dd_force[:2] = slope * (dd_force[2] * u + 2 * d_force[2] * du + force[2] * ddu)[:2]
         want, d_want, dd_want = heading_frame(force, d_force, dd_force)
 
         spin = _vee(want.T @ d_want)

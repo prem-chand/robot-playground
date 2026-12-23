@@ -149,6 +149,28 @@
           "back within 10 cm (s)": null,
           "crashed, of 5": 5
         }
+      },
+      "SE(3), tilt 1.2": {
+        "5 N s": {
+          "peak (m)": 1.6,
+          "back within 10 cm (s)": 1.52,
+          "crashed, of 5": 0
+        },
+        "10 N s": {
+          "peak (m)": 4.72,
+          "back within 10 cm (s)": 2.88,
+          "crashed, of 5": 0
+        },
+        "20 N s": {
+          "peak (m)": 14.11,
+          "back within 10 cm (s)": 3.85,
+          "crashed, of 5": 0
+        },
+        "30 N s": {
+          "peak (m)": 27.32,
+          "back within 10 cm (s)": 6.2,
+          "crashed, of 5": 0
+        }
       }
     },
     "lag, delay and noise": {
@@ -238,6 +260,28 @@
           "peak (m)": 19.73,
           "back within 10 cm (s)": null,
           "crashed, of 5": 5
+        }
+      },
+      "SE(3), tilt 1.2": {
+        "5 N s": {
+          "peak (m)": 1.54,
+          "back within 10 cm (s)": 1.47,
+          "crashed, of 5": 0
+        },
+        "10 N s": {
+          "peak (m)": 4.57,
+          "back within 10 cm (s)": 2.83,
+          "crashed, of 5": 0
+        },
+        "20 N s": {
+          "peak (m)": 13.76,
+          "back within 10 cm (s)": 3.76,
+          "crashed, of 5": 0
+        },
+        "30 N s": {
+          "peak (m)": 26.84,
+          "back within 10 cm (s)": 6.53,
+          "crashed, of 5": 0
         }
       }
     }
