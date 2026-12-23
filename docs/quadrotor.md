@@ -15,6 +15,8 @@ This page describes the quadrotor in the repository. It has two models, two cont
 | Controller block `GeometricSE3` | `controllers/quadrotor_se3.py` |
 | Waypoint reference `Waypoints` | `scenarios/__init__.py` |
 | Path reference `Lissajous` (circle, figure-eight) | `scenarios/__init__.py` |
+| Courses of hoops and pillars, and the planner | `planning/course.py` |
+| Minimum-snap paths | `planning/minsnap.py` |
 | Scenarios `quadrotor.waypoints`, `quadrotor.circle`, `quadrotor.figure8`, `x2.waypoints` | `scenarios/` |
 | Site-motor support | `plant.py`, `_read_site_motor` |
 | Tests | `tests/test_quadrotor.py` |
@@ -91,13 +93,27 @@ How it differs from the cascade:
 | Wanted rates | from the path only, thrust axis only | from the closed loop, all three axes |
 | Motor limits | clip, by default | tilt first, by default |
 
+The option `max_tilt_rad` bounds the angle of `F` from the vertical, as the cascade does. It also sets `min_lift` to 0.2 if that is not given. The time derivatives of the bounded force follow the bound, so the wanted rates stay correct. The default is off.
+
 The paper assumes that any thrust and torque are possible. Motor limits are not in it.
 
 The option `min_lift` keeps the upward part of `F` at or above `min_lift * m g`. Without it, a drone that climbs fast after a push gets a force that points down, and the law turns it upside down. The paper does not have this option, and the default is off.
 
 The force must not be zero or lie along the heading, or `R_c` has no value. [The comparison](../experiments/quadrotor_se3/NOTES.md) flies both controllers on the same paths and from a large tilt.
 
-## 6. Results
+## 6. Planning a path through a course
+
+A course is hoops to fly through and pillars to avoid, at known positions. `plan(course, speed)` returns a path with the position and four derivatives, the input of both controllers.
+
+1. **Gates.** Each hoop gives three points: 0.5 m before it, its center and 0.5 m after it, along its normal. Thus the drone crosses the ring square.
+2. **A way around.** A* searches a grid of 0.2 m cells from one gate to the next. A cell is free if a sphere of 0.25 m around the drone keeps 0.1 m from each pillar and ring. Straight legs then replace chains of cells where the sight line is free.
+3. **A smooth curve.** `min_snap` fits one polynomial of degree 7 to each leg. It keeps the integral of squared snap as low as possible, with the position fixed at each point, rest at both ends and continuous derivatives to the fourth. Snap sets how fast the motors must change, so a low snap is a calm command (Mellinger and Kumar, 2011).
+4. **Repair.** A smooth curve can swing wide at a corner. If it comes within 0.05 m of an obstacle, the planner adds the middle of that leg as one more point and solves again (Richter, Bry and Roy, 2013).
+5. **Time.** With only `speed`, one stretch of the whole time makes that the fastest point. With `accel`, `tune_times` also changes one leg time at a time while the flight gets shorter inside both limits and the path stays clear. `turn` limits the angular acceleration that the thrust axis needs, which follows from the acceleration, jerk and snap.
+
+The planner knows the drone only as a sphere and two or three limits. It does not model the motor lag or the delay.
+
+## 7. Results
 
 Each run flies a 20 s waypoint scenario. The error is the distance to the waypoint at the end of each 4 s hold.
 
@@ -115,7 +131,9 @@ For paths, [the tracking experiment](../experiments/quadrotor_tracking/NOTES.md)
 
 [The limits experiment](../experiments/quadrotor_limits/NOTES.md) adds motor lag, control delay, wind, payload, pushes and sensor noise. With 30 ms of lag, 10 ms of delay and noise, the top speed on the figure-eight at 10 cm RMS error is 4.28 m/s for the cascade and 5.27 m/s for SE(3).
 
-## 7. Limits
+[The course experiment](../experiments/quadrotor_hoops/NOTES.md) flies random courses of 3 hoops and 8 pillars with the same lag, delay and noise. At 2 m/s both controllers fly 30 of 30 without a touch. With a time for each segment and the limits 4 m/s, 8 m/s^2 and 60 rad/s^2, 30 new courses give 30 clean flights for the cascade and 27 for SE(3), at a median of 5.1 s.
+
+## 8. Limits
 
 - The scenarios have ideal motors. Only the limits experiment adds lag.
 - With the default `ki = 0`, a constant disturbance, such as wind, leaves an offset.

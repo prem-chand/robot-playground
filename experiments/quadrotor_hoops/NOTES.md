@@ -47,3 +47,62 @@ Claude picked 4 m/s and 8 m/s^2. Claude predicts at least 27 of 30 clean for bot
 On courses 0 to 29 the tuned timing flew 28 (cascade) and 26 (SE(3)) clean. SE(3) missed the second prediction by one. Some tuned paths ask the thrust axis for up to 327 rad/s^2 of angular acceleration. The motors can give about 160. The demand comes from places where the path asks for little thrust, so the axis must swing fast. `plan(..., turn=...)` now limits it. On the development courses a limit of 60 rad/s^2 gave 30 of 30 for both controllers at a median of 5.08 s, and 30 rad/s^2 gave 30 of 30 at 5.36 s. Claude picked 60.
 
 This fix came from looking at courses 0 to 29, so they cannot test it. Courses 30 to 59 have not flown. Claude predicts at least 29 of 30 clean for both controllers there with the turn limit, and fewer without it.
+
+## Result
+
+`result.json` has all numbers. A flight is one course. The course number also seeds the sensor noise.
+
+**The pass mark is met.** At 2 m/s both controllers fly 30 of 30 courses clean. The median path takes 8.55 s.
+
+**One stretch for the whole path fails as the speed rises.** Courses 0 to 29, clean flights of 30:
+
+| Fastest speed | 2 m/s | 3 m/s | 4 m/s | 5 m/s | 6 m/s |
+|---|---|---|---|---|---|
+| Median path time (s) | 8.55 | 5.70 | 4.28 | 3.42 | 2.85 |
+| Predicted | 30 | 27 | 18 | 3 | 0 |
+| cascade | 30 | 24 | 8 | 0 | 0 |
+| SE(3) | 30 | 26 | 16 | 2 | 0 |
+
+The prediction was close for SE(3). The cascade did worse than predicted at 4 m/s.
+
+**A time for each segment is faster.** New courses 30 to 59, with limits of 4 m/s and 8 m/s^2:
+
+| Path | Median time (s) | cascade | SE(3) |
+|---|---|---|---|
+| 3 m/s, one stretch | 5.75 | 23 | 28 |
+| A time for each segment | 5.11 | 27 | 23 |
+| And a limit of 60 rad/s^2 on rotation | 5.11 | 30 | 27 |
+
+The third prediction was at least 29 for both. SE(3) got 27.
+
+On courses 0 to 29, the timing without the rotation limit gave 28 (cascade) and 26 (SE(3)) at 5.03 s. The second prediction was at least 27 for both.
+
+**A side wind of 1 N at 2 m/s** (courses 0 to 29):
+
+| | cascade | SE(3) |
+|---|---|---|
+| No integral gain | 30 | 27 |
+| `ki = 8` | 30 | 30 |
+
+Claude guessed 24 and 18 without the gain. The courses have more room than Claude assumed.
+
+## Outside proof
+
+MuJoCo finds the contacts from the real geoms of the drone. The planner uses a different test, a sphere around the drone. The two share no code.
+
+## Surprises
+
+- The paths that the timing search finds need more care than their speed suggests. With no limit on rotation, one path asked the thrust axis for 327 rad/s^2.
+- SE(3) tracks more closely than the cascade on the new courses (RMS 7 cm and 10 cm), but it touches more often. On courses 34, 44 and 47 it was 35 to 43 cm off the path at the touch, where the plan left 22 to 30 cm. A tilt limit does not change these. Claude infers that the phases of low thrust cause them, because the motors then have little room to turn the drone. Claude did not test this.
+
+## Limits
+
+- All positions are known. Stage 3 must take them from a camera.
+- The path is planned once, before the flight. The drone does not plan again.
+- A* on a grid and a coordinate search find a good path and good times, not the best ones.
+- The course has one kind of hoop and one kind of pillar. Hoops stand upright.
+- The lag, delay and noise values are assumed.
+
+## Next extension
+
+Add a lowest thrust to the limits of the planner. Then start stage 3: find the hoops and pillars with an onboard camera.

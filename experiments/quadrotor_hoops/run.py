@@ -248,8 +248,8 @@ def main() -> None:
 
 
 def plot_success(result: dict) -> None:
-    fig = Figure(figsize=(7, 4.2), layout="constrained")
-    ax = fig.subplots()
+    fig = Figure(figsize=(11, 4.2), layout="constrained")
+    ax, new = fig.subplots(1, 2, width_ratios=(3, 2))
     for kind, color in COLORS.items():
         rows = [result["by speed"][f"{v:g} m/s"][kind] for v in SPEEDS]
         ax.plot([r["median path time (s)"] for r in rows], [r["clean, of 30"] for r in rows],
@@ -261,9 +261,21 @@ def plot_success(result: dict) -> None:
         row = result["by speed"][f"{v:g} m/s"]["SE(3)"]
         ax.annotate(f"{v:g} m/s", (row["median path time (s)"], 31.5), ha="center", fontsize=7)
     ax.axhline(27, color="0.5", ls=":", lw=1)
-    ax.set(xlabel="median time of the path (s)", ylabel="clean flights, of 30", ylim=(-1, 34))
+    ax.set(xlabel="median time of the path (s)", ylabel="clean flights, of 30", ylim=(-1, 34),
+           title="Courses 0 to 29")
     ax.legend(fontsize=8)
     ax.grid(alpha=0.25, lw=0.5)
+    rows = result["new courses, 30 to 59"]
+    for i, (kind, color) in enumerate(COLORS.items()):
+        at = np.arange(len(rows)) + 0.4 * i - 0.2
+        counts = [row[kind]["clean, of 30"] for row in rows.values()]
+        new.bar(at, counts, 0.38, color=color, label=kind)
+        for x, count in zip(at, counts, strict=True):
+            new.annotate(str(count), (x, count + 0.4), ha="center", fontsize=8)
+    names = ["3 m/s,\none stretch", "a time for\neach segment", "and a limit\non rotation"]
+    new.set_xticks(range(len(rows)), names, fontsize=8)
+    new.axhline(27, color="0.5", ls=":", lw=1)
+    new.set(ylim=(0, 34), title="New courses 30 to 59")
     fig.savefig(OUT / "success.png", dpi=130)
 
 
