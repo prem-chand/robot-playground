@@ -45,6 +45,7 @@ PUSHED = {
     "cascade, tilt 1.2": {"kind": "cascade", "tilt": 1.2},
     "SE(3)": {"kind": "SE(3)"},
     "SE(3), min lift": {"kind": "SE(3)", "min_lift": 0.2},
+    "SE(3), tilt 1.2": {"kind": "SE(3)", "max_tilt": 1.2},
 }
 HOVER = Lissajous((0.0, 0.0, 1.0), (0.0, 0.0, 0.0), (1, 1, 1), (0.0, 0.0, 0.0), 1.0, 1.0)
 
@@ -65,13 +66,15 @@ class Case:
     tilt: float = 0.5
     tilt_first: bool = False
     min_lift: float | None = None
+    max_tilt: float | None = None
 
 
 def block(case: Case) -> QuadrotorCascade | GeometricSE3:
     """The controller does not know about a payload. SE(3) has no tilt limit and
     always keeps roll and pitch first when the motors saturate."""
     if case.kind == "SE(3)":
-        return GeometricSE3(MASS, INERTIA, MOTORS, MAX_THRUST, ki=case.ki, min_lift=case.min_lift)
+        return GeometricSE3(MASS, INERTIA, MOTORS, MAX_THRUST, ki=case.ki,
+                             min_lift=case.min_lift, max_tilt_rad=case.max_tilt)
     return QuadrotorCascade(
         MASS, INERTIA, MOTORS, MAX_THRUST, feedforward=4, ki=case.ki,
         max_tilt_rad=case.tilt, tilt_first=case.tilt_first,

@@ -38,6 +38,10 @@ The first push test asked for the largest push after which the drone is back wit
 
 The push test showed SE(3) on the floor. After a large push the drone climbs, and the law then wants a force that points down. It turns the drone over, 1 m above the floor. The new option `min_lift = 0.2` keeps the upward part of the force at 20% of the weight or more, as the cascade does. Claude expects no crash at 5 to 20 N s, with or without lag, delay and noise. Claude does not know what happens at 30 N s with them.
 
+## Fourth prediction (recorded 2026-12-23, before the tilt limit flew a push)
+
+SE(3) now takes `max_tilt_rad`, which bounds the angle of the wanted force as the cascade does. Claude expects no crash with a limit of 1.2 rad at any push from 5 to 30 N s, with or without lag, delay and noise.
+
 ## Result
 
 All numbers are medians of 5 seeds. `result.json` has them.
