@@ -175,9 +175,58 @@ def grid_path(course: Course, a: Array, b: Array, gap: float) -> list[Array]:
     return corners
 
 
-def plan(course: Course, speed: float, gap: float = 0.1, keep: float = 0.05) -> PolyPath:
-    """A path from start to goal through each hoop, with `speed` m/s at its
-    fastest. The grid search keeps `gap` m clear and the smooth path `keep` m."""
+def _sampled(path: PolyPath) -> Array:
+    """`path.at` for 40 times in each segment."""
+    starts = np.concatenate([[0.0], np.cumsum(path.durations)[:-1]])
+    return path.at((starts[:, None] + path.durations[:, None] * np.linspace(0, 1, 40)).ravel())
+
+
+def _stretch(rows: Array, speed: float, accel: float) -> float:
+    """The time stretch that brings a sampled path just inside both limits."""
+    fast = np.linalg.norm(rows[:, 1], axis=1).max() / speed
+    hard = math.sqrt(np.linalg.norm(rows[:, 2], axis=1).max() / accel)
+    return float(max(fast, hard))
+
+
+def tune_times(
+    course: Course, points: Array, durations: Array, speed: float, accel: float, keep: float
+) -> Array:
+    """Change one segment time at a time while that shortens the flight inside both
+    limits and the path stays clear. Only the ratios of the times shape the path,
+    so the cost is the total time after the stretch to the limits."""
+
+    def cost(times: Array) -> float:
+        rows = _sampled(min_snap(points, times))
+        if course.clearance(rows[:, 0]).min() < keep or (rows[:, 0, 2] < 0.3).any():
+            return math.inf
+        return _stretch(rows, speed, accel) * float(times.sum())
+
+    best = cost(durations)
+    for step in (0.4, 0.2, 0.1):
+        for _ in range(3):
+            for i in range(len(durations)):
+                for factor in (1 + step, 1 / (1 + step)):
+                    trial = durations.copy()
+                    trial[i] *= factor
+                    if (found := cost(trial)) < best:
+                        durations, best = trial, found
+                        break
+    return durations
+
+
+def plan(
+    course: Course,
+    speed: float,
+    accel: float | None = None,
+    gap: float = 0.1,
+    keep: float = 0.05,
+) -> PolyPath:
+    """A path from start to goal through each hoop. The grid search keeps `gap` m
+    clear and the smooth path `keep` m.
+
+    With no `accel`, one time stretch makes `speed` m/s the fastest point. With
+    `accel` in m/s^2, `tune_times` also sets each segment, and the path stays
+    inside both limits."""
     points: list[Array] = [np.array(course.start)]
     for hoop in course.hoops:
         c = np.array(hoop.center)
@@ -198,6 +247,10 @@ def plan(course: Course, speed: float, gap: float = 0.1, keep: float = 0.05) -> 
                 near.append(i)
             start += span
         if not near:
+            if accel is not None:
+                tuned = tune_times(course, np.array(points), durations, speed, accel, keep)
+                path = min_snap(np.array(points), tuned)
+                return path.stretched(_stretch(_sampled(path), speed, accel))
             fastest = np.linalg.norm(path.at(np.linspace(0, path.total_s, 2000))[:, 1], axis=1).max()
             return path.stretched(float(fastest) / speed)
         for i in reversed(near):

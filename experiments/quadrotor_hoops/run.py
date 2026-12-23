@@ -44,6 +44,8 @@ MOTORS = [(0.1, 0.1, -0.016), (0.1, -0.1, 0.016), (-0.1, -0.1, -0.016), (-0.1, 0
 MAX_TILT = 1.2
 KI = 8.0
 SPEEDS = (2.0, 3.0, 4.0, 5.0, 6.0)
+# Speed and acceleration limits of the tuned timing, chosen on courses 100 to 129.
+TUNED = (4.0, 8.0)
 # The assumed values of the limits experiment.
 LAG_S, DELAY_S = 0.03, 0.01
 NOISE = {"base_pos": 0.005, "base_linvel_body": 0.02, "base_quat": 0.0025, "base_angvel_body": 0.01}
@@ -60,6 +62,7 @@ class Case:
     speed: float
     wind_n: float = 0.0
     ki: float = 0.0
+    accel: float | None = None
 
 
 @cache
@@ -69,8 +72,17 @@ def planned(course: int) -> tuple[Course, PolyPath]:
     return c, plan(c, 1.0)
 
 
-def path_for(course: int, speed: float) -> PolyPath:
-    return planned(course)[1].stretched(1.0 / speed)
+@cache
+def path_for(course: int, speed: float, accel: float | None = None) -> PolyPath:
+    """With `accel`, the planner sets each segment time. Else one stretch sets
+    the speed."""
+    if accel is None:
+        return planned(course)[1].stretched(1.0 / speed)
+    return plan(planned(course)[0], speed, accel)
+
+
+def flight_time(course_speed_accel: tuple[int, float, float | None]) -> float:
+    return path_for(*course_speed_accel).total_s
 
 
 @cache
@@ -94,7 +106,7 @@ def block(kind: str, ki: float) -> QuadrotorCascade | GeometricSE3:
 def fly(case: Case) -> tuple[lab.Run, np.ndarray]:
     """The run and the reference positions of its rows. The course number also
     seeds the sensor noise."""
-    path = path_for(case.course, case.speed)
+    path = path_for(case.course, case.speed, case.accel)
     seconds = math.ceil((path.total_s + TAIL_S) / DT) * DT
     ref = path.values(np.arange(round(seconds / DT) + 1), DT)
     ctl = block(case.kind, case.ki)
@@ -191,8 +203,10 @@ def main() -> None:
 
         def summary(cases: list[Case]) -> dict:
             rows = list(pool.map(score, cases))
+            times = pool.map(flight_time, [(c.course, c.speed, c.accel) for c in cases])
             return {
                 "clean, of 30": sum(r["clean"] for r in rows),
+                "median path time (s)": round(float(np.median(list(times))), 2),
                 "median RMS error (cm)": round(float(np.median([r["rms_cm"] for r in rows])), 2),
                 "median max error (cm)": round(float(np.median([r["max_cm"] for r in rows])), 2),
                 "failed courses": [c.course for c, r in zip(cases, rows, strict=True) if not r["clean"]],
@@ -202,6 +216,11 @@ def main() -> None:
             f"{v:g} m/s": {k: summary([Case(k, c, v) for c in COURSES]) for k in KINDS}
             for v in SPEEDS
         }
+        speed, accel = TUNED
+        result["tuned timing"] = {
+            "limits": {"speed (m/s)": speed, "acceleration (m/s^2)": accel},
+            **{k: summary([Case(k, c, speed, accel=accel) for c in COURSES]) for k in KINDS},
+        }
         result["1 N side wind at 2 m/s"] = {
             f"ki {ki:g}": {k: summary([Case(k, c, 2.0, 1.0, ki) for c in COURSES]) for k in KINDS}
             for ki in (0.0, KI)
@@ -210,19 +229,24 @@ def main() -> None:
     print(json.dumps(result, indent=2))
     plot_success(result)
     plot_course(0)
-    video(Case("SE(3)", 0, 3.0))
+    video(Case("SE(3)", 0, TUNED[0], accel=TUNED[1]))
 
 
 def plot_success(result: dict) -> None:
-    fig = Figure(figsize=(6, 4), layout="constrained")
+    fig = Figure(figsize=(7, 4.2), layout="constrained")
     ax = fig.subplots()
     for kind, color in COLORS.items():
-        ax.plot(SPEEDS, [result["by speed"][f"{v:g} m/s"][kind]["clean, of 30"] for v in SPEEDS],
-                "o-", color=color, label=kind)
-    can = result["prediction from the paths"]["courses whose path needs more tilt or thrust than allowed"]
-    ax.plot(SPEEDS, [30 - can[f"{v:g} m/s"] for v in SPEEDS], "k--", lw=1,
-            label="paths within tilt and thrust limits")
-    ax.set(xlabel="fastest speed on the path (m/s)", ylabel="clean flights, of 30", ylim=(0, 31))
+        rows = [result["by speed"][f"{v:g} m/s"][kind] for v in SPEEDS]
+        ax.plot([r["median path time (s)"] for r in rows], [r["clean, of 30"] for r in rows],
+                "o-", color=color, label=f"{kind}, one stretch for the whole path")
+        tuned = result["tuned timing"][kind]
+        ax.plot(tuned["median path time (s)"], tuned["clean, of 30"], "*", ms=14, color=color,
+                label=f"{kind}, a time for each segment")
+    for v in SPEEDS:
+        row = result["by speed"][f"{v:g} m/s"]["SE(3)"]
+        ax.annotate(f"{v:g} m/s", (row["median path time (s)"], 31.5), ha="center", fontsize=7)
+    ax.axhline(27, color="0.5", ls=":", lw=1)
+    ax.set(xlabel="median time of the path (s)", ylabel="clean flights, of 30", ylim=(-1, 34))
     ax.legend(fontsize=8)
     ax.grid(alpha=0.25, lw=0.5)
     fig.savefig(OUT / "success.png", dpi=130)

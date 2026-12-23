@@ -28,3 +28,16 @@ Claude's prediction is that both controllers fly the other courses clean: 30, 27
 Claude's guess for a 1 N side wind at 2 m/s: without the integral gain, 24 of 30 for the cascade and 18 for SE(3), which has the larger wind offset. With `ki = 8`, 30 of 30 for both.
 
 Before this note, Claude flew course 0 at 3 m/s once with each controller. Both flights were clean.
+
+## Second prediction (recorded 2026-12-23, before the tuned timing flew courses 0 to 29)
+
+One stretch for the whole path makes every part slow because of its hardest corner. `plan(course, speed, accel)` now also searches the time of each segment. It keeps the path clear and inside both limits, and the flight as short as it can find.
+
+On the development courses 100 to 129, four pairs of limits gave these clean flights and median path times:
+
+| Speed and acceleration limits | 4 m/s, 8 m/s^2 | 4, 10 | 5, 10 | 5, 14 |
+|---|---|---|---|---|
+| cascade, SE(3), of 30 | 29, 27 | 20, 22 | 15, 18 | 3, 6 |
+| Median path time (s) | 5.08 | 4.61 | 4.53 | 3.85 |
+
+Claude picked 4 m/s and 8 m/s^2. Claude predicts at least 27 of 30 clean for both controllers on courses 0 to 29, with a median path time near 5.1 s.
