@@ -41,3 +41,9 @@ On the development courses 100 to 129, four pairs of limits gave these clean fli
 | Median path time (s) | 5.08 | 4.61 | 4.53 | 3.85 |
 
 Claude picked 4 m/s and 8 m/s^2. Claude predicts at least 27 of 30 clean for both controllers on courses 0 to 29, with a median path time near 5.1 s.
+
+## Third prediction (recorded 2026-12-23, before courses 30 to 59 flew)
+
+On courses 0 to 29 the tuned timing flew 28 (cascade) and 26 (SE(3)) clean. SE(3) missed the second prediction by one. Some tuned paths ask the thrust axis for up to 327 rad/s^2 of angular acceleration. The motors can give about 160. The demand comes from places where the path asks for little thrust, so the axis must swing fast. `plan(..., turn=...)` now limits it. On the development courses a limit of 60 rad/s^2 gave 30 of 30 for both controllers at a median of 5.08 s, and 30 rad/s^2 gave 30 of 30 at 5.36 s. Claude picked 60.
+
+This fix came from looking at courses 0 to 29, so they cannot test it. Courses 30 to 59 have not flown. Claude predicts at least 29 of 30 clean for both controllers there with the turn limit, and fewer without it.

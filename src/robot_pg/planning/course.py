@@ -16,6 +16,7 @@ import mujoco
 import numpy as np
 
 from robot_pg.contract import Array
+from robot_pg.controllers.quadrotor import GRAVITY
 from robot_pg.planning.minsnap import PolyPath, min_snap
 
 # The sphere that holds the drone and its rotors, in m.
@@ -181,15 +182,50 @@ def _sampled(path: PolyPath) -> Array:
     return path.at((starts[:, None] + path.durations[:, None] * np.linspace(0, 1, 40)).ravel())
 
 
-def _stretch(rows: Array, speed: float, accel: float) -> float:
-    """The time stretch that brings a sampled path just inside both limits."""
+def _turning(rows: Array) -> Array:
+    """The angular acceleration in rad/s^2 that the thrust axis needs at each
+    sample of `PolyPath.at`, from the acceleration, jerk and snap (flatness)."""
+    force = rows[:, 2] + (0.0, 0.0, GRAVITY)
+    n = np.maximum(np.linalg.norm(force, axis=1, keepdims=True), 1e-6)
+    u = force / n
+    jerk, snap = rows[:, 3], rows[:, 4]
+    along = (u * jerk).sum(axis=1, keepdims=True)
+    du = (jerk - along * u) / n
+    bend = (u * snap + du * jerk).sum(axis=1, keepdims=True)
+    return np.linalg.norm((snap - bend * u - 2 * along * du) / n, axis=1)
+
+
+def _stretch(rows: Array, speed: float, accel: float, turn: float) -> float:
+    """The smallest time stretch that brings a sampled path inside the limits.
+    Speed and acceleration scale exactly. The turn demand does not, because
+    gravity does not stretch with time, so bisection finds its stretch."""
     fast = np.linalg.norm(rows[:, 1], axis=1).max() / speed
     hard = math.sqrt(np.linalg.norm(rows[:, 2], axis=1).max() / accel)
-    return float(max(fast, hard))
+    low = float(max(fast, hard))
+
+    def turns_too_fast(k: float) -> bool:
+        power = k ** np.arange(5.0)[None, :, None]
+        return bool(_turning(rows / power).max() > turn)
+
+    if not turns_too_fast(low):
+        return low
+    high = 2 * low
+    while turns_too_fast(high):
+        high *= 2
+    for _ in range(12):
+        mid = (low + high) / 2
+        low, high = (mid, high) if turns_too_fast(mid) else (low, mid)
+    return high
 
 
 def tune_times(
-    course: Course, points: Array, durations: Array, speed: float, accel: float, keep: float
+    course: Course,
+    points: Array,
+    durations: Array,
+    speed: float,
+    accel: float,
+    turn: float,
+    keep: float,
 ) -> Array:
     """Change one segment time at a time while that shortens the flight inside both
     limits and the path stays clear. Only the ratios of the times shape the path,
@@ -199,7 +235,7 @@ def tune_times(
         rows = _sampled(min_snap(points, times))
         if course.clearance(rows[:, 0]).min() < keep or (rows[:, 0, 2] < 0.3).any():
             return math.inf
-        return _stretch(rows, speed, accel) * float(times.sum())
+        return _stretch(rows, speed, accel, turn) * float(times.sum())
 
     best = cost(durations)
     for step in (0.4, 0.2, 0.1):
@@ -218,6 +254,7 @@ def plan(
     course: Course,
     speed: float,
     accel: float | None = None,
+    turn: float = math.inf,
     gap: float = 0.1,
     keep: float = 0.05,
 ) -> PolyPath:
@@ -226,7 +263,8 @@ def plan(
 
     With no `accel`, one time stretch makes `speed` m/s the fastest point. With
     `accel` in m/s^2, `tune_times` also sets each segment, and the path stays
-    inside both limits."""
+    inside both limits. `turn` in rad/s^2 also limits how fast the thrust axis
+    may gain rotation."""
     points: list[Array] = [np.array(course.start)]
     for hoop in course.hoops:
         c = np.array(hoop.center)
@@ -248,9 +286,9 @@ def plan(
             start += span
         if not near:
             if accel is not None:
-                tuned = tune_times(course, np.array(points), durations, speed, accel, keep)
+                tuned = tune_times(course, np.array(points), durations, speed, accel, turn, keep)
                 path = min_snap(np.array(points), tuned)
-                return path.stretched(_stretch(_sampled(path), speed, accel))
+                return path.stretched(_stretch(_sampled(path), speed, accel, turn))
             fastest = np.linalg.norm(path.at(np.linspace(0, path.total_s, 2000))[:, 1], axis=1).max()
             return path.stretched(float(fastest) / speed)
         for i in reversed(near):

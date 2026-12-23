@@ -64,3 +64,14 @@ def test_the_course_geoms_are_solid():
     model = lab.load("quadrotor", add_to(course))
     solid = [model.geom(i).name for i in range(model.ngeom) if model.geom_contype[i]]
     assert "pillar0" in solid and "hoop0_0" in solid and "rotor0" in solid
+
+
+def test_the_turn_limit_bounds_how_fast_the_thrust_axis_swings():
+    path = plan(random_course(25), 4.0, 8.0, 30.0)
+    rows = path.at(np.linspace(0, path.total_s, 4000))
+    force = rows[:, 2] + (0.0, 0.0, 9.81)
+    axis = force / np.linalg.norm(force, axis=1, keepdims=True)
+    step = path.total_s / 3999
+    swing = np.linalg.norm(np.gradient(np.gradient(axis, step, axis=0), step, axis=0), axis=1)
+    assert swing[5:-5].max() < 32.0
+    assert np.linalg.norm(rows[:, 2], axis=1).max() < 8.1

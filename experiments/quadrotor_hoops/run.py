@@ -46,6 +46,10 @@ KI = 8.0
 SPEEDS = (2.0, 3.0, 4.0, 5.0, 6.0)
 # Speed and acceleration limits of the tuned timing, chosen on courses 100 to 129.
 TUNED = (4.0, 8.0)
+# The limit on the angular acceleration in rad/s^2 that the second fix adds.
+TURN = 60.0
+# Courses that neither the planner's development nor the first run used.
+NEW_COURSES = range(30, 60)
 # The assumed values of the limits experiment.
 LAG_S, DELAY_S = 0.03, 0.01
 NOISE = {"base_pos": 0.005, "base_linvel_body": 0.02, "base_quat": 0.0025, "base_angvel_body": 0.01}
@@ -63,6 +67,7 @@ class Case:
     wind_n: float = 0.0
     ki: float = 0.0
     accel: float | None = None
+    turn: float = math.inf
 
 
 @cache
@@ -73,16 +78,18 @@ def planned(course: int) -> tuple[Course, PolyPath]:
 
 
 @cache
-def path_for(course: int, speed: float, accel: float | None = None) -> PolyPath:
+def path_for(
+    course: int, speed: float, accel: float | None = None, turn: float = math.inf
+) -> PolyPath:
     """With `accel`, the planner sets each segment time. Else one stretch sets
     the speed."""
     if accel is None:
         return planned(course)[1].stretched(1.0 / speed)
-    return plan(planned(course)[0], speed, accel)
+    return plan(planned(course)[0], speed, accel, turn)
 
 
-def flight_time(course_speed_accel: tuple[int, float, float | None]) -> float:
-    return path_for(*course_speed_accel).total_s
+def flight_time(case: Case) -> float:
+    return path_for(case.course, case.speed, case.accel, case.turn).total_s
 
 
 @cache
@@ -106,7 +113,7 @@ def block(kind: str, ki: float) -> QuadrotorCascade | GeometricSE3:
 def fly(case: Case) -> tuple[lab.Run, np.ndarray]:
     """The run and the reference positions of its rows. The course number also
     seeds the sensor noise."""
-    path = path_for(case.course, case.speed, case.accel)
+    path = path_for(case.course, case.speed, case.accel, case.turn)
     seconds = math.ceil((path.total_s + TAIL_S) / DT) * DT
     ref = path.values(np.arange(round(seconds / DT) + 1), DT)
     ctl = block(case.kind, case.ki)
@@ -203,7 +210,7 @@ def main() -> None:
 
         def summary(cases: list[Case]) -> dict:
             rows = list(pool.map(score, cases))
-            times = pool.map(flight_time, [(c.course, c.speed, c.accel) for c in cases])
+            times = pool.map(flight_time, cases)
             return {
                 "clean, of 30": sum(r["clean"] for r in rows),
                 "median path time (s)": round(float(np.median(list(times))), 2),
@@ -221,6 +228,14 @@ def main() -> None:
             "limits": {"speed (m/s)": speed, "acceleration (m/s^2)": accel},
             **{k: summary([Case(k, c, speed, accel=accel) for c in COURSES]) for k in KINDS},
         }
+        result["new courses, 30 to 59"] = {
+            name: {k: summary([Case(k, c, *args) for c in NEW_COURSES]) for k in KINDS}
+            for name, args in (
+                ("3 m/s, one stretch", (3.0,)),
+                ("tuned timing", (speed, 0.0, 0.0, accel)),
+                ("tuned timing with the turn limit", (speed, 0.0, 0.0, accel, TURN)),
+            )
+        }
         result["1 N side wind at 2 m/s"] = {
             f"ki {ki:g}": {k: summary([Case(k, c, 2.0, 1.0, ki) for c in COURSES]) for k in KINDS}
             for ki in (0.0, KI)
@@ -229,7 +244,7 @@ def main() -> None:
     print(json.dumps(result, indent=2))
     plot_success(result)
     plot_course(0)
-    video(Case("SE(3)", 0, TUNED[0], accel=TUNED[1]))
+    video(Case("SE(3)", 0, TUNED[0], accel=TUNED[1], turn=TURN))
 
 
 def plot_success(result: dict) -> None:
